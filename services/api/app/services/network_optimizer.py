@@ -352,7 +352,12 @@ def simulate_link_trace(
 
         # Deterministic mid-trace handover / core-shadowing dip (slots 35..65 and 82..98)
         in_handover = (35 <= t <= 65) or (82 <= t <= 98)
-        if scenario == "DEGRADED_URBAN_CANYON" or in_handover or bad_state:
+        in_blackout = scenario == "OUTAGE_BLACKOUT" and (40 <= t <= 64)
+        if in_blackout:
+            bw = float(np.clip(rng.normal(0.08, 0.03), 0.02, 0.16))
+            rtt = float(np.clip(rng.normal(420.0, 90.0), 220.0, 950.0))
+            loss = float(np.clip(rng.normal(48.0, 14.0), 22.0, 88.0))
+        elif scenario == "DEGRADED_URBAN_CANYON" or in_handover or bad_state:
             bw = float(np.clip(rng.normal(1.25 if in_handover else 2.2, 0.45), 0.35, 4.2))
             rtt = float(np.clip(rng.normal(112.0 if in_handover else 78.0, 18.0), 40.0, 220.0))
             loss = float(np.clip(rng.normal(4.0 if bad_state else 2.6, 1.1), 0.5, 11.5))
@@ -381,6 +386,7 @@ def simulate_link_trace(
     for strat in strategies:
         q_buf, q_aoi, q_safety = 0.6, 0.8, 1.0
         scores, bw_saves, deliveries, latencies, aois, dets, mb_total = [], [], [], [], [], [], 0.0
+        events_emitted, events_delivered, events_buffered, events_dropped = 0, 0, 0, 0
         curve: list[dict[str, float]] = []
 
         for t in range(n_slots):
@@ -398,6 +404,21 @@ def simulate_link_trace(
                 q_buf=q_buf, q_aoi=q_aoi, q_safety=q_safety,
                 **ablation_flags,
             )
+            # Store-and-forward offline buffer accounting during deep outage
+            if sev_trace[t] in ("HIGH", "CRITICAL"):
+                events_emitted += 1
+                is_blackout_slot = bw_trace[t] < 0.75 or loss_trace[t] > 20.0
+                if is_blackout_slot:
+                    if dec["store_and_forward"]:
+                        events_buffered += 1
+                    else:
+                        events_dropped += 1
+                else:
+                    events_delivered += 1
+                    if events_buffered > 0 and bw_trace[t] >= 1.5:
+                        events_delivered += events_buffered
+                        events_buffered = 0
+
             # Update Lyapunov virtual queues
             util = (dec["video_bitrate_kbps"] / 1000.0) / max(0.08, bw_trace[t])
             q_buf = max(0.1, min(8.0, q_buf + max(-0.25, util - 0.85)))
@@ -423,6 +444,12 @@ def simulate_link_trace(
                     "q_buf": round(q_buf, 2),
                 })
 
+        # Flush remaining buffered events at end if link recovered
+        if events_buffered > 0 and bw_trace[-1] >= 1.0:
+            events_delivered += events_buffered
+            events_buffered = 0
+        rec_rate = (events_delivered / max(1, events_emitted)) * 100.0
+
         summary.append({
             "strategy": strat,
             "mean_objective": round(float(np.mean(scores)), 4),
@@ -433,6 +460,8 @@ def simulate_link_trace(
             "mean_aoi_ms": round(float(np.mean(aois)) * 1000.0, 1),
             "mean_detection_retention_pct": round(float(np.mean(dets)) * 100.0, 2),
             "total_video_mb": round(mb_total, 2),
+            "event_recovery_rate_pct": round(rec_rate, 2),
+            "events_dropped": events_dropped,
             "final_q_buf": round(q_buf, 2),
         })
         slot_curves[strat] = curve

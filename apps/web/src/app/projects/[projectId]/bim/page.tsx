@@ -24,7 +24,8 @@ export default function ProjectBimPage() {
     fd.append("file", f);
     try {
       const res = await apiFetch(`/projects/${projectId}/bim/upload`, { method: "POST", body: fd });
-      setMsg(`Uploaded ${res.filename} (SHA-256: ${res.sha256.slice(0, 12)}…) — ${res.validation_status}`);
+      const extra = res.parsed_objects ? ` — Parsed ${res.parsed_objects} real IFC objects (${res.parser})` : "";
+      setMsg(`Uploaded ${res.filename} (SHA-256: ${res.sha256.slice(0, 12)}…) — ${res.validation_status}${extra}`);
       qc.invalidateQueries({ queryKey: ["bim", projectId] });
     } catch (e: any) {
       setErr(e.message);

@@ -1,9 +1,13 @@
 """Operational Endpoints: Progress, Safety, Equipment/Anomaly, IoT, Cameras, Alerts, 5G Network & Reports."""
 from __future__ import annotations
 
+import csv
+import io
+import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
@@ -39,6 +43,7 @@ from app.schemas.common import (
     TelemetryIngestRequest,
 )
 from app.services.anomaly import score_equipment_telemetry
+from app.services.cv_detector import run_real_frame_detection
 from app.services.fusion import fuse_asset_observation
 from app.services.network_optimizer import (
     NetworkState,
@@ -335,6 +340,127 @@ def ingest_telemetry(payload: TelemetryIngestRequest, ctx=Depends(require_projec
     return {"id": rec.id, "device_code": dev.device_code, "fused_status": fused_status, "applied": applied}
 
 
+@router.post("/telemetry/import-csv", status_code=201)
+async def import_telemetry_csv(
+    file: UploadFile = File(...),
+    ctx=Depends(require_project_permission("telemetry:ingest")),
+    db: Session = Depends(get_db),
+):
+    user, proj, _r = ctx
+    raw = await file.read()
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="CSV exceeds 5 MB limit.")
+    try:
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid UTF-8 CSV: {exc}")
+
+    devices = {d.device_code: d for d in db.execute(select(Device).where(Device.project_id == proj.id)).scalars().all()}
+    imported, duplicates, skipped = 0, 0, 0
+    for idx, row in enumerate(reader, start=1):
+        dcode = (row.get("device_code") or "").strip()
+        dev = devices.get(dcode)
+        if not dev:
+            skipped += 1
+            continue
+        seq = int(float(row["sequence_num"])) if row.get("sequence_num") else idx
+        src = (row.get("data_source") or "REAL").strip().upper()
+        if src not in ("REAL", "SIMULATED"):
+            src = "REAL"
+        idem = row.get("idempotency_key") or f"csv:{file.filename}:{dcode}:{seq}"
+        now = datetime.now(timezone.utc)
+        rec = Telemetry(
+            organization_id=proj.organization_id, project_id=proj.id, device_id=dev.id, asset_id=dev.asset_id,
+            sequence_num=seq,
+            temperature_c=float(row["temperature_c"]) if row.get("temperature_c") else None,
+            humidity_pct=float(row["humidity_pct"]) if row.get("humidity_pct") else None,
+            vibration_mms=float(row["vibration_mms"]) if row.get("vibration_mms") else None,
+            current_a=float(row["current_a"]) if row.get("current_a") else None,
+            voltage_v=float(row["voltage_v"]) if row.get("voltage_v") else None,
+            data_source=src, recorded_at=now,
+        )
+        db.add(rec)
+        dev.last_seen_at = now
+        dev.status = "ONLINE"
+        dev.data_source = src
+        if dev.asset_id:
+            asset = db.get(Asset, dev.asset_id)
+            if asset:
+                vib = rec.vibration_mms or 0.0
+                tmp = rec.temperature_c or 0.0
+                st = "CRITICAL" if (vib >= 9.0 or tmp >= 70.0) else ("WARNING" if (vib >= 6.0 or tmp >= 55.0) else "NORMAL")
+                _s, applied = fuse_asset_observation(
+                    db, asset=asset, status=st,
+                    source="IOT_REAL" if src == "REAL" else "IOT_SIMULATED",
+                    confidence=0.95, quality_flag=src,
+                    payload={"temperature_c": rec.temperature_c, "vibration_mms": rec.vibration_mms, "csv_file": file.filename},
+                    observed_at=now, sequence_num=seq, idempotency_key=idem, event_type="CSV_IMPORT",
+                )
+                if applied:
+                    imported += 1
+                else:
+                    duplicates += 1
+        else:
+            imported += 1
+    record_audit(db, "TELEMETRY_CSV_IMPORTED", "project", proj.id, user.id, proj.organization_id, proj.id, details={"filename": file.filename, "imported": imported, "duplicates": duplicates, "skipped": skipped})
+    db.commit()
+    return {"filename": file.filename, "imported": imported, "duplicates_suppressed": duplicates, "skipped_unknown_device": skipped}
+
+
+# ---------------- REAL Computer Vision Frame / Webcam Detection ----------------
+
+@router.post("/cv/detect")
+async def cv_detect_frame(
+    file: UploadFile = File(...),
+    camera_key: str = Form(default="webcam-live"),
+    zone_polygon_json: str = Form(default=""),
+    create_incident_on_intrusion: bool = Form(default=False),
+    ctx=Depends(require_project_permission("camera:read")),
+    db: Session = Depends(get_db),
+):
+    user, proj, _r = ctx
+    raw = await file.read()
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image frame exceeds 10 MB.")
+    poly = None
+    if zone_polygon_json.strip():
+        try:
+            parsed = json.loads(zone_polygon_json)
+            if isinstance(parsed, list) and len(parsed) >= 3:
+                poly = [(float(p[0]), float(p[1])) for p in parsed]
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid zone_polygon_json.")
+
+    try:
+        res = run_real_frame_detection(raw, camera_key=f"{proj.id}:{camera_key}", zone_polygon_norm=poly)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    created_incident_id = None
+    if create_incident_on_intrusion and res.get("zone_intrusions"):
+        top = res["zone_intrusions"][0]
+        inc = SafetyIncident(
+            organization_id=proj.organization_id, project_id=proj.id,
+            incident_type="ZONE_INTRUSION", severity="HIGH", status="PENDING_REVIEW",
+            description=f"[REAL_CV] Person track #{top['track_id']} detected inside configured restricted polygon via {res['backend']}. Requires Safety Officer verification.",
+            confidence=top["confidence"], data_source="REAL",
+        )
+        db.add(inc)
+        db.flush()
+        db.add(Alert(
+            organization_id=proj.organization_id, project_id=proj.id,
+            category="SAFETY", severity="HIGH",
+            title=f"Zone Intrusion Detected (REAL_CV, track #{top['track_id']})",
+            message=inc.description, status="OPEN",
+        ))
+        record_audit(db, "REAL_CV_INCIDENT_CREATED", "safety_incident", inc.id, user.id, proj.organization_id, proj.id)
+        db.commit()
+        created_incident_id = inc.id
+
+    res["created_incident_id"] = created_incident_id
+    return res
+
+
 # ---------------- Cameras ----------------
 
 @router.get("/cameras")
@@ -454,6 +580,63 @@ def get_network_ablation(ctx=Depends(require_project_permission("network:read"))
         "data_mode": "SIMULATED",
         "ablation": run_ablation_study(seeds=[42, 101, 2026, 777, 999], n_slots=120),
     }
+
+
+class RealProbeRecord(BaseModel):
+    profile: str = Field(default="REAL_BROWSER_LINK", max_length=32)
+    rtt_ms: float = Field(..., ge=0.05, le=10000.0)
+    uplink_mbps: float = Field(..., ge=0.01, le=5000.0)
+    downlink_mbps: float = Field(default=0.0, ge=0.0, le=5000.0)
+    packet_loss_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    jitter_ms: float = Field(default=0.0, ge=0.0, le=5000.0)
+
+
+@router.get("/network/probe-ping")
+def probe_ping(size_kb: int = 0, ctx=Depends(require_project_permission("network:read"))):
+    if size_kb > 0:
+        n = min(size_kb, 1024) * 1024
+        return Response(content=b"0" * n, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+    return {"ts": datetime.now(timezone.utc).isoformat()}
+
+
+@router.post("/network/probe-upload")
+async def probe_upload(request: Request, ctx=Depends(require_project_permission("network:read"))):
+    data = await request.body()
+    return {"received_bytes": len(data), "ts": datetime.now(timezone.utc).isoformat()}
+
+
+@router.post("/network/probe-record", status_code=201)
+def record_real_probe(payload: RealProbeRecord, ctx=Depends(require_project_permission("network:read")), db: Session = Depends(get_db)):
+    user, proj, _r = ctx
+    # Feed REAL measured RTT/uplink/jitter straight into LYAPUNOV_SEMANTIC!
+    st = NetworkState(
+        bandwidth_mbps=payload.uplink_mbps,
+        rtt_ms=payload.rtt_ms,
+        packet_loss_pct=payload.packet_loss_pct,
+        jitter_ms=payload.jitter_ms,
+        event_severity="HIGH",
+        asset_importance=0.9,
+    )
+    decision = decide_transmission(st, "LYAPUNOV_SEMANTIC")
+    m = NetworkMeasurement(
+        organization_id=proj.organization_id,
+        project_id=proj.id,
+        profile=payload.profile,
+        mode="MEASURED",
+        rtt_ms=round(payload.rtt_ms, 2),
+        uplink_mbps=round(payload.uplink_mbps, 2),
+        downlink_mbps=round(payload.downlink_mbps or payload.uplink_mbps, 2),
+        packet_loss_pct=round(payload.packet_loss_pct, 2),
+        jitter_ms=round(payload.jitter_ms, 2),
+        twin_sync_delay_ms=round(decision["estimated_e2e_latency_ms"], 1),
+        edge_inference_ms=22.0 if decision["inference_location"] == "EDGE" else 48.0,
+        stream_bitrate_kbps=decision["video_bitrate_kbps"],
+        stream_fps=decision["video_fps"],
+    )
+    db.add(m)
+    record_audit(db, "REAL_NETWORK_PROBE_RECORDED", "network_measurement", m.id, user.id, proj.organization_id, proj.id, details={"rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps})
+    db.commit()
+    return {"id": m.id, "mode": "MEASURED", "rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps, "jitter_ms": m.jitter_ms, "lyapunov_decision": decision}
 
 
 # ---------------- Reports ----------------

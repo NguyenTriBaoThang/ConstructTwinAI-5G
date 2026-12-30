@@ -4,10 +4,12 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.gettempdir()}/ctai_test_integ.db"
+_tmp_db = Path(tempfile.gettempdir()) / f"ctai_test_integ_{uuid.uuid4().hex[:8]}.db"
+os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
 os.environ["MQTT_ENABLED"] = "false"
 sys.path.insert(0, str(ROOT / "services" / "api"))
 

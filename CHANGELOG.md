@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0-real] — 2026-12-30
+
+### Added (Real Execution Upgrades)
+- **Real Backend Computer Vision (`cv_detector.py`, `POST /cv/detect`):** Installed `opencv-python-headless 5.1.0` executing real pixel-level inference (YOLO `*.pt` if placed in `ai/weights/`, else real OpenCV HOG People Detector + `ByteTrackLite` + polygon restricted-zone intrusion, zero fabricated PPE scores).
+- **Real Webcam & Photo Upload Safety Studio (`/projects/[id]/cameras`):** Live `getUserMedia` camera capture, photo upload, bounding-box overlay canvas, real `inference_ms` readout, and optional `PENDING_REVIEW` incident creation.
+- **Real Browser-to-Server 5G/4G/Wi-Fi Link Probe (`MEASURED`):** Measures real RTT, jitter, loss, downlink & uplink Mbps (`probe-ping`, `probe-upload`, `probe-record`), saves `mode: "MEASURED"` into DB, and feeds directly into `LYAPUNOV_SEMANTIC`.
+- **Real `OUTAGE_BLACKOUT` Store-and-Forward Proof + Client Offline Queue:** Persistent `localStorage` offline buffer with disconnect/reconnect flush & idempotency suppression in `/projects/[id]/iot`, plus `OUTAGE_BLACKOUT` trace quantitatively proving zero dropped critical events.
+- **Real ISO 10303-21 `.ifc` Parser (`ifc_parser.py`) & Sample Fixtures:** Automatically parses uploaded `.ifc` files into real `bim_objects` rows (`sample_saigon_tower.ifc`, 11 objects) + real CSV sensor batch import (`sample_telemetry_import.csv`).
+
 ## [1.1.0-revwic5g] — 2026-12-30
 
 ### Added

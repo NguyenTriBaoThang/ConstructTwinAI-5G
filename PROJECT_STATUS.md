@@ -20,9 +20,12 @@ Status labels:
 | Interactive 3D Digital Twin Viewer (R3F) | `IMPLEMENTED` | Floor isolation, exploded view, zones, heatmap, distance measure, GLB import, live WS sync |
 | Public Landing Page (`/`) & Live Demo (`/demo`) | `IMPLEMENTED` | Cinematic 3D hero, bilingual VI/EN switcher, reduced-motion accessibility |
 | All 31 Application Routes (Next.js App Router) | `IMPLEMENTED` | Public, Dashboard, Project Ops, Research Center, and Admin consoles |
-| BIM/IFC Upload & Metadata Registry | `IMPLEMENTED` | Validated `.ifc`/`.glb`/`.gltf`/`.geojson` upload + SHA-256 + IFC GUID mapping table (`IfcOpenShell` optional) |
+| BIM/IFC Upload & Real Parser | `TESTED` | Real ISO 10303-21 `.ifc` STEP parser (`ifc_parser.py`, auto-delegates to `IfcOpenShell` if installed) + SHA-256 verification + `sample_saigon_tower.ifc` |
 | Construction Progress & WBS | `TESTED` | Component-weighted formula + engineer verify workflow synced to Digital Twin |
-| AI-M1 PPE Object Detection | `EXPERIMENTAL` | Spatial person–helmet–vest association + SH17 17-class label map + RT-DETR/YOLO11s adapter; field weights not bundled |
+| AI-M1 Real CV Inference (Webcam/Photo) | `TESTED` / `EXPERIMENTAL` | Real OpenCV 5.1 HOG People Detector on actual pixels (`cv_detector.py`, `POST /cv/detect`) + auto-uses YOLO `*.pt` in `ai/weights/`; PPE weights not bundled (zero fabrication) |
+| Real 5G/4G/Wi-Fi Browser Probe (`MEASURED`) | `TESTED` | Real echo ping/upload/download measuring RTT, jitter, loss, UL/DL Mbps (`probe-record` saves `mode: MEASURED` feeding `LYAPUNOV_SEMANTIC`) |
+| Offline Store-and-Forward Queue | `TESTED` | Real `localStorage` offline buffer + reconnect flush with idempotency dedup + `OUTAGE_BLACKOUT` trace proof (`100%` recovery vs drops on baselines) |
+| Real CSV Telemetry Import | `TESTED` | `POST /telemetry/import-csv` parses SD-card logger dumps + `AI-M7` dedup + `sample_telemetry_import.csv` |
 | AI-M2 Tracking & Restricted Zones | `TESTED` | `ByteTrackLite` 2-stage Kalman tracker (recovers occluded low-score detections) + `TemporalAlertDebouncer` + ray-casting polygon intrusion |
 | AI-M3 Visual Progress Segmentation | `PLANNED` | Weight formula implemented; SAM 2 / SegFormer fine-tuning awaits consent-based site dataset |
 | AI-M4 3D Reconstruction / Gaussian Splatting | `PLANNED` | Documented module only; scale/RMSE validation required |

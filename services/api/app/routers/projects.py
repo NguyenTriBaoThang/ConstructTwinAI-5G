@@ -41,6 +41,7 @@ from app.models.entities import (
 )
 from app.schemas.common import AssetCreate, MemberAssignRequest, OrganizationCreate, ProjectCreate
 from app.services.fusion import compute_freshness, fuse_asset_observation
+from app.services.ifc_parser import parse_ifc_bytes
 
 router = APIRouter(tags=["Projects & Digital Twin"])
 settings = get_settings()
@@ -346,6 +347,18 @@ async def upload_bim_model(
     dest = settings.storage_path / safe_name
     dest.write_bytes(content)
 
+    parser_backend = "none"
+    parsed_objects: list[dict[str, Any]] = []
+    if ext == ".ifc":
+        parser_backend, parsed_objects = parse_ifc_bytes(content)
+        validation_status = (
+            f"PARSED_{len(parsed_objects)}_OBJECTS ({parser_backend})"
+            if parsed_objects
+            else "IFC_NO_ENTITIES_FOUND"
+        )
+    else:
+        validation_status = "VALID"
+
     bm = BimModel(
         organization_id=proj.organization_id,
         project_id=proj.id,
@@ -355,12 +368,24 @@ async def upload_bim_model(
         storage_key=safe_name,
         file_size_bytes=len(content),
         sha256=sha256,
-        validation_status="VALID" if ext in (".glb", ".gltf", ".geojson", ".json") else "IFC_STORED_PENDING_IFCOPENSHELL",
+        validation_status=validation_status,
         uploaded_by=user.id,
-        notes="File checksum verified and stored safely outside webroot.",
+        notes=f"SHA-256 verified and stored safely outside webroot. Parser: {parser_backend}." if ext == ".ifc" else "File checksum verified and stored safely outside webroot.",
     )
     db.add(bm)
     db.flush()
-    record_audit(db, "BIM_UPLOADED", "bim_model", bm.id, user.id, proj.organization_id, proj.id, details={"filename": filename, "sha256": sha256})
+
+    for obj in parsed_objects:
+        db.add(BimObject(
+            bim_model_id=bm.id,
+            project_id=proj.id,
+            ifc_guid=obj["ifc_guid"],
+            ifc_type=obj["ifc_type"],
+            name=obj["name"],
+            phase=obj["phase"],
+            properties_json=obj["properties_json"],
+        ))
+
+    record_audit(db, "BIM_UPLOADED", "bim_model", bm.id, user.id, proj.organization_id, proj.id, details={"filename": filename, "sha256": sha256, "parsed_objects": len(parsed_objects), "parser": parser_backend})
     db.commit()
-    return {"id": bm.id, "filename": filename, "sha256": sha256, "bytes": len(content), "validation_status": bm.validation_status}
+    return {"id": bm.id, "filename": filename, "sha256": sha256, "bytes": len(content), "validation_status": bm.validation_status, "parsed_objects": len(parsed_objects), "parser": parser_backend}

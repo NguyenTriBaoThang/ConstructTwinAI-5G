@@ -1,0 +1,90 @@
+{
+  "data_mode": "SIMULATED",
+  "scenario": "OUTAGE_BLACKOUT",
+  "summary": [
+    {
+      "strategy": "FIXED_BITRATE",
+      "mean_objective": 0.3442,
+      "mean_bw_saving_pct": 0.86,
+      "mean_critical_delivery_pct": 65.07,
+      "mean_e2e_latency_ms": 697.4,
+      "p95_e2e_latency_ms": 2243.0,
+      "mean_aoi_ms": 1290.4,
+      "mean_detection_retention_pct": 87.37,
+      "total_video_mb": 60.0,
+      "event_recovery_rate_pct": 56.82,
+      "events_dropped": 19,
+      "final_q_buf": 8.0
+    },
+    {
+      "strategy": "CONVENTIONAL_ABR",
+      "mean_objective": 0.4899,
+      "mean_bw_saving_pct": 52.88,
+      "mean_critical_delivery_pct": 80.54,
+      "mean_e2e_latency_ms": 455.7,
+      "p95_e2e_latency_ms": 1838.4,
+      "mean_aoi_ms": 975.2,
+      "mean_detection_retention_pct": 75.49,
+      "total_video_mb": 28.36,
+      "event_recovery_rate_pct": 56.82,
+      "events_dropped": 19,
+      "final_q_buf": 0.1
+    },
+    {
+      "strategy": "BANDWIDTH_ONLY",
+      "mean_objective": 0.4548,
+      "mean_bw_saving_pct": 46.19,
+      "mean_critical_delivery_pct": 80.54,
+      "mean_e2e_latency_ms": 396.0,
+      "p95_e2e_latency_ms": 1487.0,
+      "mean_aoi_ms": 1835.6,
+      "mean_detection_retention_pct": 77.78,
+      "total_video_mb": 32.44,
+      "event_recovery_rate_pct": 56.82,
+      "events_dropped": 19,
+      "final_q_buf": 0.1
+    },
+    {
+      "strategy": "PRIORITY_ONLY",
+      "mean_objective": 0.4844,
+      "mean_bw_saving_pct": 55.14,
+      "mean_critical_delivery_pct": 81.49,
+      "mean_e2e_latency_ms": 601.2,
+      "p95_e2e_latency_ms": 2243.0,
+      "mean_aoi_ms": 1144.9,
+      "mean_detection_retention_pct": 75.92,
+      "total_video_mb": 26.8,
+      "event_recovery_rate_pct": 56.82,
+      "events_dropped": 19,
+      "final_q_buf": 3.95
+    },
+    {
+      "strategy": "RISK_AWARE_SEMANTIC",
+      "mean_objective": 0.5041,
+      "mean_bw_saving_pct": 74.03,
+      "mean_critical_delivery_pct": 83.72,
+      "mean_e2e_latency_ms": 422.3,
+      "p95_e2e_latency_ms": 1814.6,
+      "mean_aoi_ms": 1349.4,
+      "mean_detection_retention_pct": 73.55,
+      "total_video_mb": 15.33,
+      "event_recovery_rate_pct": 100.0,
+      "events_dropped": 0,
+      "final_q_buf": 0.1
+    },
+    {
+      "strategy": "LYAPUNOV_SEMANTIC",
+      "mean_objective": 0.5506,
+      "mean_bw_saving_pct": 79.74,
+      "mean_critical_delivery_pct": 87.98,
+      "mean_e2e_latency_ms": 411.6,
+      "p95_e2e_latency_ms": 1658.0,
+      "mean_aoi_ms": 1636.8,
+      "mean_detection_retention_pct": 73.95,
+      "total_video_mb": 11.56,
+      "event_recovery_rate_pct": 100.0,
+      "events_dropped": 0,
+      "final_q_buf": 0.1
+    }
+  ]
+}
