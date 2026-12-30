@@ -1,0 +1,21 @@
+profile,data_mode,bw_mbps,rtt_ms,strategy,video_bitrate_kbps,video_fps,resolution,roi_cropping,metadata_priority,inference_location,twin_update_hz,store_and_forward,estimated_bandwidth_saving_pct,critical_event_delivery_prob,estimated_e2e_latency_ms,estimated_detection_retention,objective_score,rationale
+5G_SA_NOMINAL,SIMULATED,35.0,18.0,FIXED_BITRATE,4000,30,1920x1080,False,NORMAL,CLOUD,2.0,False,0.0,0.9972,76.8,0.99,0.5874,Baseline fixed 1080p stream ignoring link quality and event risk.
+5G_SA_NOMINAL,SIMULATED,35.0,18.0,CONVENTIONAL_ABR,3200,25,1920x1080,False,NORMAL,CLOUD,2.0,False,20.0,0.9972,76.8,0.99,0.6174,Bandwidth-ladder ABR without risk prioritization or ROI cropping.
+5G_SA_NOMINAL,SIMULATED,35.0,18.0,BANDWIDTH_ONLY,3600,24,1280x720,False,NORMAL,CLOUD,1.5,False,10.0,0.9972,76.8,0.99,0.5524,Scales bitrate proportionally to uplink bandwidth without semantic priority.
+5G_SA_NOMINAL,SIMULATED,35.0,18.0,PRIORITY_ONLY,2800,20,1280x720,False,CRITICAL_FIRST,CLOUD,2.0,False,30.0,0.999,76.8,0.99,0.633,Adjusts priority and stream based on event severity only.
+5G_SA_NOMINAL,SIMULATED,35.0,18.0,RISK_AWARE_SEMANTIC,1800,15,1280x720,False,ELEVATED,EDGE,1.2,False,55.0,0.999,52.8,0.889,0.5733,Moderate risk: balanced semantic bitrate with elevated metadata channel.
+WIFI_6_SITE,SIMULATED,18.0,26.0,FIXED_BITRATE,4000,30,1920x1080,False,NORMAL,CLOUD,2.0,False,0.0,0.993,91.6,0.99,0.5841,Baseline fixed 1080p stream ignoring link quality and event risk.
+WIFI_6_SITE,SIMULATED,18.0,26.0,CONVENTIONAL_ABR,3200,25,1920x1080,False,NORMAL,CLOUD,2.0,False,20.0,0.993,91.6,0.99,0.6141,Bandwidth-ladder ABR without risk prioritization or ROI cropping.
+WIFI_6_SITE,SIMULATED,18.0,26.0,BANDWIDTH_ONLY,3600,24,1280x720,False,NORMAL,CLOUD,1.5,False,10.0,0.993,91.6,0.99,0.5491,Scales bitrate proportionally to uplink bandwidth without semantic priority.
+WIFI_6_SITE,SIMULATED,18.0,26.0,PRIORITY_ONLY,2800,20,1280x720,False,CRITICAL_FIRST,CLOUD,2.0,False,30.0,0.999,91.6,0.99,0.6312,Adjusts priority and stream based on event severity only.
+WIFI_6_SITE,SIMULATED,18.0,26.0,RISK_AWARE_SEMANTIC,1800,15,1280x720,False,ELEVATED,EDGE,1.2,False,55.0,0.999,67.6,0.889,0.5715,Moderate risk: balanced semantic bitrate with elevated metadata channel.
+4G_LTE_MODERATE,SIMULATED,4.5,58.0,FIXED_BITRATE,4000,30,1920x1080,False,NORMAL,CLOUD,2.0,False,0.0,0.9613,155.33,0.99,0.5627,Baseline fixed 1080p stream ignoring link quality and event risk.
+4G_LTE_MODERATE,SIMULATED,4.5,58.0,CONVENTIONAL_ABR,1800,15,1280x720,False,NORMAL,CLOUD,2.0,False,55.0,0.9776,146.0,0.889,0.6342,Bandwidth-ladder ABR without risk prioritization or ROI cropping.
+4G_LTE_MODERATE,SIMULATED,4.5,58.0,BANDWIDTH_ONLY,3240,24,1280x720,False,NORMAL,CLOUD,1.5,False,19.0,0.9776,146.0,0.99,0.5504,Scales bitrate proportionally to uplink bandwidth without semantic priority.
+4G_LTE_MODERATE,SIMULATED,4.5,58.0,PRIORITY_ONLY,2800,20,1280x720,False,CRITICAL_FIRST,CLOUD,2.0,False,30.0,0.999,146.0,0.99,0.6244,Adjusts priority and stream based on event severity only.
+4G_LTE_MODERATE,SIMULATED,4.5,58.0,RISK_AWARE_SEMANTIC,2200,20,1280x720,True,CRITICAL_FIRST,EDGE,2.0,False,45.0,0.999,122.0,0.99,0.6499,"High risk detected: prioritizing critical event metadata, ROI PPE crops, and edge inference."
+DEGRADED_LINK,SIMULATED,1.1,125.0,FIXED_BITRATE,4000,30,1920x1080,False,NORMAL,CLOUD,2.0,False,0.0,0.3912,930.13,0.75,0.1369,Baseline fixed 1080p stream ignoring link quality and event risk.
+DEGRADED_LINK,SIMULATED,1.1,125.0,CONVENTIONAL_ABR,750,10,854x480,False,NORMAL,CLOUD,2.0,False,81.25,0.9412,261.4,0.6399,0.5966,Bandwidth-ladder ABR without risk prioritization or ROI cropping.
+DEGRADED_LINK,SIMULATED,1.1,125.0,BANDWIDTH_ONLY,792,6,640x360,False,NORMAL,CLOUD,0.5,False,80.2,0.9412,261.4,0.6124,0.4395,Scales bitrate proportionally to uplink bandwidth without semantic priority.
+DEGRADED_LINK,SIMULATED,1.1,125.0,PRIORITY_ONLY,2800,20,1280x720,False,CRITICAL_FIRST,CLOUD,2.0,False,30.0,0.6712,668.31,0.75,0.2964,Adjusts priority and stream based on event severity only.
+DEGRADED_LINK,SIMULATED,1.1,125.0,RISK_AWARE_SEMANTIC,920,12,960x540 (ROI),True,CRITICAL_FIRST,EDGE,2.0,False,77.0,0.999,237.4,0.8382,0.6531,"High risk detected: prioritizing critical event metadata, ROI PPE crops, and edge inference."

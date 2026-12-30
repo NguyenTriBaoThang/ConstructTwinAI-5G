@@ -228,9 +228,10 @@ PublishScripts/
 # NuGet Symbol Packages
 *.snupkg
 # The packages folder can be ignored because of Package Restore
-**/[Pp]ackages/*
+# (Disabled for ConstructTwinAI-5G monorepo `packages/` directory)
+# **/[Pp]ackages/*
 # except build/, which is used as an MSBuild target.
-!**/[Pp]ackages/build/
+# !**/[Pp]ackages/build/
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/[Pp]ackages/repositories.config
 # NuGet v3's project.json files produces more ignorable files
@@ -424,3 +425,53 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# ==============================================================================
+# ConstructTwinAI-5G (Next.js / Node / Python / SQLite / Secrets / Local Data)
+# ==============================================================================
+.env
+.env.*
+!.env.example
+
+# Next.js & TypeScript build outputs
+.next/
+**/.next/
+*.tsbuildinfo
+next-env.d.ts
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Python environments & caches
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local runtime databases & object storage
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+storage/
+services/api/storage/
+
+# Large datasets & unlicensed/local AI model weights
+ai/datasets/*
+!ai/datasets/.gitkeep
+ai/weights/*
+!ai/weights/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.engine
+*.safetensors
+
+# OS files
+.DS_Store
+Thumbs.db

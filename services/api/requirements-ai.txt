@@ -1,0 +1,12 @@
+# Optional GPU / Heavy AI & BIM dependencies
+# Install separately when running AI training, CV inference, or IFC server parsing
+torch>=2.4.0
+torchvision>=0.19.0
+ultralytics>=8.3.0
+opencv-python-headless>=4.10.0
+lightgbm>=4.5.0
+onnxruntime>=1.19.0
+ifcopenshell>=0.8.0
+sentence-transformers>=3.1.0
+# SAM 2: install from official repo https://github.com/facebookresearch/sam2
+# TensorRT: install per NVIDIA CUDA version

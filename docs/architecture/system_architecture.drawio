@@ -1,0 +1,43 @@
+<mxfile host="app.diagrams.net" modified="2026-12-28T03:00:00.000Z" agent="ConstructTwinAI-5G" version="24.0.0" type="device">
+  <diagram id="ctai-arch" name="System Architecture">
+    <mxGraphModel dx="1200" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="site" value="Physical Construction Site&#10;(Cameras • ESP32 Wi-Fi Sensors • Equipment)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B1324;strokeColor=#06B6D4;fontColor=#E6EEFC;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="140" width="210" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="net" value="Wireless Connectivity&#10;(5G / 4G LTE / Wi-Fi 6 + Offline Queue)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111C30;strokeColor=#F59E0B;fontColor=#E6EEFC;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="300" y="140" width="210" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="edge" value="Edge &amp; AI Intelligence&#10;(Mosquitto MQTT • MediaMTX • AI-M1..M8)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B1324;strokeColor=#10B981;fontColor=#E6EEFC;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="80" width="220" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="api" value="FastAPI Backend &amp; Fusion Engine&#10;(Argon2id • JWT • 10-Role RBAC • WS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B1324;strokeColor=#06B6D4;fontColor=#E6EEFC;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="230" width="220" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="db" value="Data Platform&#10;(PostgreSQL • PostGIS • TimescaleDB • Redis • MinIO)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111C30;strokeColor=#64748B;fontColor=#E6EEFC;" vertex="1" parent="1">
+          <mxGeometry x="560" y="390" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" value="Next.js 15 Command Center&#10;(3D PBR GLB Twin • Progress • Safety • 5G Lab)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B1324;strokeColor=#22D3EE;fontColor=#E6EEFC;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="850" y="180" width="240" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#06B6D4;" edge="1" parent="1" source="site" target="net">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#F59E0B;" edge="1" parent="1" source="net" target="edge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#10B981;" edge="1" parent="1" source="edge" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#64748B;" edge="1" parent="1" source="api" target="db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#22D3EE;" edge="1" parent="1" source="api" target="ui">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
