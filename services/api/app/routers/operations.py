@@ -43,17 +43,20 @@ from app.schemas.common import (
     TelemetryIngestRequest,
 )
 from app.services.anomaly import score_equipment_telemetry
-from app.services.cv_detector import run_real_frame_detection
+from app.services.cv_detector import get_cv_runtime_status, run_real_frame_detection
 from app.services.fusion import fuse_asset_observation
 from app.services.network_optimizer import (
     NetworkState,
+    allocate_5g_slices,
     compare_all_strategies,
     decide_transmission,
     get_imt2020_comparison_matrix,
     run_ablation_study,
+    run_statistical_significance_study,
     simulate_link_trace,
 )
 from app.services.report_generator import generate_csv_bytes, generate_pdf_bytes
+from app.services.visual_change import compare_site_photos
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["Operations"])
 
@@ -86,6 +89,37 @@ def get_progress(ctx=Depends(require_project_permission("progress:read")), db: S
             for t in tasks
         ],
     }
+
+
+@router.get("/progress/records")
+def list_progress_records(ctx=Depends(require_project_permission("progress:read")), db: Session = Depends(get_db)):
+    _u, proj, _r = ctx
+    recs = db.execute(select(ProgressRecord).where(ProgressRecord.project_id == proj.id).order_by(desc(ProgressRecord.recorded_at)).limit(40)).scalars().all()
+    tmap = {t.id: t.wbs_code for t in db.execute(select(ConstructionTask).where(ConstructionTask.project_id == proj.id)).scalars().all()}
+    return [
+        {
+            "id": r.id, "task_id": r.task_id, "wbs_code": tmap.get(r.task_id, ""),
+            "reported_pct": r.reported_pct, "verification_status": r.verification_status,
+            "note": r.note, "recorded_at": r.recorded_at.isoformat(),
+        }
+        for r in recs
+    ]
+
+
+@router.post("/progress/compare-photos")
+async def compare_progress_photos(
+    before_file: UploadFile = File(...),
+    after_file: UploadFile = File(...),
+    ctx=Depends(require_project_permission("progress:read")),
+):
+    b1 = await before_file.read()
+    b2 = await after_file.read()
+    if len(b1) > 10 * 1024 * 1024 or len(b2) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Each image must be under 10 MB.")
+    try:
+        return compare_site_photos(b1, b2)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Image comparison failed: {exc}")
 
 
 @router.post("/progress/{task_id}")
@@ -124,6 +158,13 @@ def verify_progress(task_id: str, payload: TaskProgressUpdate, ctx=Depends(requi
             fuse_asset_observation(db, asset=asset, status=task.status if task.status != "IN_PROGRESS" else "UNDER_CONSTRUCTION",
                                    source="MANUAL_VERIFIED", confidence=1.0, quality_flag="VERIFIED",
                                    payload={"actual_pct": payload.reported_pct, "verified_by": user.email}, event_type="PROGRESS_VERIFIED")
+            ws_manager.broadcast_sync(proj.id, {
+                "type": "PROGRESS_VERIFIED",
+                "asset_code": asset.asset_code,
+                "actual_pct": payload.reported_pct,
+                "status": task.status,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
     record_audit(db, "PROGRESS_VERIFIED", "task", task.id, user.id, proj.organization_id, proj.id, details={"actual_pct": payload.reported_pct})
     db.commit()
     return {"task_id": task.id, "actual_pct": task.actual_pct, "status": task.status}
@@ -169,6 +210,13 @@ def create_safety_incident(payload: SafetyIncidentCreate, ctx=Depends(require_pr
         status="OPEN",
     ))
     record_audit(db, "SAFETY_INCIDENT_CREATED", "safety_incident", inc.id, user.id, proj.organization_id, proj.id)
+    ws_manager.broadcast_sync(proj.id, {
+        "type": "SAFETY_INCIDENT_CREATED",
+        "incident_id": inc.id,
+        "incident_type": inc.incident_type,
+        "severity": inc.severity,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    })
     db.commit()
     return {"id": inc.id, "status": inc.status}
 
@@ -185,6 +233,12 @@ def review_safety_incident(incident_id: str, payload: SafetyReviewRequest, ctx=D
     if payload.status in ("RESOLVED", "FALSE_POSITIVE"):
         inc.resolved_at = datetime.now(timezone.utc)
     record_audit(db, "SAFETY_INCIDENT_REVIEWED", "safety_incident", inc.id, user.id, proj.organization_id, proj.id, details={"new_status": payload.status})
+    ws_manager.broadcast_sync(proj.id, {
+        "type": "SAFETY_INCIDENT_REVIEWED",
+        "incident_id": inc.id,
+        "status": inc.status,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    })
     db.commit()
     return {"id": inc.id, "status": inc.status, "resolved_at": inc.resolved_at.isoformat() if inc.resolved_at else None}
 
@@ -408,6 +462,11 @@ async def import_telemetry_csv(
 
 
 # ---------------- REAL Computer Vision Frame / Webcam Detection ----------------
+
+@router.get("/cv/status")
+def cv_runtime_status(ctx=Depends(require_project_permission("camera:read"))):
+    return get_cv_runtime_status()
+
 
 @router.post("/cv/detect")
 async def cv_detect_frame(
@@ -680,6 +739,34 @@ def create_report(payload: ReportCreateRequest, ctx=Depends(require_project_perm
     return {"id": rep.id, "title": rep.title, "file_format": rep.file_format, "summary": summary}
 
 
+class SliceAllocationRequest(BaseModel):
+    total_uplink_mbps: float = Field(..., gt=0.1, le=2000.0)
+    mmtc_sensor_count: int = Field(default=120, ge=0, le=10000)
+    active_urllc_alerts: int = Field(default=2, ge=0, le=50)
+    urllc_copies: int = Field(default=3, ge=1, le=5)
+    mmtc_delta_encoding: bool = True
+
+
+@router.post("/network/allocate-slices")
+def allocate_network_slices(payload: SliceAllocationRequest, ctx=Depends(require_project_permission("network:read"))):
+    return allocate_5g_slices(
+        total_uplink_mbps=payload.total_uplink_mbps,
+        mmtc_sensor_count=payload.mmtc_sensor_count,
+        active_urllc_alerts=payload.active_urllc_alerts,
+        urllc_copies=payload.urllc_copies,
+        mmtc_delta_encoding=payload.mmtc_delta_encoding,
+    )
+
+
+@router.get("/network/significance")
+def get_network_significance(
+    n_seeds: int = 20,
+    scenario: str = "CRANE_HANDOVER_5G_4G",
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return run_statistical_significance_study(n_seeds=n_seeds, n_slots=120, scenario=scenario)
+
+
 @router.get("/reports/{report_id}/download")
 def download_report(report_id: str, ctx=Depends(require_project_permission("reports:export")), db: Session = Depends(get_db)):
     _u, proj, _r = ctx
@@ -687,9 +774,26 @@ def download_report(report_id: str, ctx=Depends(require_project_permission("repo
     if not rep or rep.project_id != proj.id:
         raise HTTPException(status_code=404, detail="Report not found.")
 
-    tasks = db.execute(select(ConstructionTask).where(ConstructionTask.project_id == proj.id)).scalars().all()
-    headers = ["WBS", "Title", "Weight", "Planned %", "Actual %", "Status"]
-    rows = [[t.wbs_code, t.title, t.weight, t.planned_pct, t.actual_pct, t.status] for t in tasks]
+    if rep.report_type == "SAFETY":
+        incs = db.execute(select(SafetyIncident).where(SafetyIncident.project_id == proj.id).order_by(desc(SafetyIncident.detected_at))).scalars().all()
+        headers = ["Type", "Severity", "Status", "Source", "Conf", "Detected At"]
+        rows = [[i.incident_type, i.severity, i.status, i.data_source, i.confidence or "-", i.detected_at.isoformat()[:19]] for i in incs]
+    elif rep.report_type == "EQUIPMENT":
+        orders = db.execute(select(MaintenanceOrder).where(MaintenanceOrder.project_id == proj.id).order_by(desc(MaintenanceOrder.created_at))).scalars().all()
+        headers = ["Work Order", "Priority", "Status", "Anomaly Score", "Created At"]
+        rows = [[o.title, o.priority, o.status, o.anomaly_score or "-", o.created_at.isoformat()[:19]] for o in orders]
+    elif rep.report_type == "NETWORK":
+        nets = db.execute(select(NetworkMeasurement).where(NetworkMeasurement.project_id == proj.id).order_by(desc(NetworkMeasurement.measured_at)).limit(40)).scalars().all()
+        headers = ["Profile", "Mode", "RTT ms", "UL Mbps", "Loss %", "Bitrate kbps"]
+        rows = [[n.profile, n.mode, n.rtt_ms, n.uplink_mbps, n.packet_loss_pct, n.stream_bitrate_kbps or "-"] for n in nets]
+    elif rep.report_type == "DAILY":
+        alerts = db.execute(select(Alert).where(Alert.project_id == proj.id).order_by(desc(Alert.created_at)).limit(30)).scalars().all()
+        headers = ["Category", "Severity", "Status", "Title", "Created At"]
+        rows = [[a.category, a.severity, a.status, a.title, a.created_at.isoformat()[:19]] for a in alerts]
+    else:
+        tasks = db.execute(select(ConstructionTask).where(ConstructionTask.project_id == proj.id).order_by(ConstructionTask.wbs_code)).scalars().all()
+        headers = ["WBS", "Title", "Weight", "Planned %", "Actual %", "Status"]
+        rows = [[t.wbs_code, t.title, t.weight, t.planned_pct, t.actual_pct, t.status] for t in tasks]
 
     if rep.file_format == "CSV":
         data = generate_csv_bytes(headers, rows)

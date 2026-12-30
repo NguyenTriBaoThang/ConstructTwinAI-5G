@@ -27,10 +27,11 @@ Status labels:
 | Offline Store-and-Forward Queue | `TESTED` | Real `localStorage` offline buffer + reconnect flush with idempotency dedup + `OUTAGE_BLACKOUT` trace proof (`100%` recovery vs drops on baselines) |
 | Real CSV Telemetry Import | `TESTED` | `POST /telemetry/import-csv` parses SD-card logger dumps + `AI-M7` dedup + `sample_telemetry_import.csv` |
 | AI-M2 Tracking & Restricted Zones | `TESTED` | `ByteTrackLite` 2-stage Kalman tracker (recovers occluded low-score detections) + `TemporalAlertDebouncer` + ray-casting polygon intrusion |
-| AI-M3 Visual Progress Segmentation | `PLANNED` | Weight formula implemented; SAM 2 / SegFormer fine-tuning awaits consent-based site dataset |
+| AI-M3 Real Visual Change Detection & WBS | `TESTED` | Real OpenCV ORB + RANSAC Homography Before/After photo change heatmap (`visual_change.py`) + engineer-verified component progress weights |
 | AI-M4 3D Reconstruction / Gaussian Splatting | `PLANNED` | Documented module only; scale/RMSE validation required |
 | AI-M5 Equipment Anomaly Detection | `TESTED` | Ensemble `IsolationForest + Robust MAD + Page-CUSUM` drift + conformal-style empirical tail p-value (no RUL claims) |
-| AI-M6 v2 Lyapunov Semantic Transmission Optimizer | `TESTED` / `SIMULATED` | Drift-Plus-Penalty + Age of Information (`AoI`) + 3-class IMT-2020 (`eMBB`, `URLLC-class`, `mMTC`), 120-slot Gilbert-Elliott trace & 5-seed ablation |
+| AI-M6 v3 Lyapunov 5G + KKT Slicer + Wilcoxon | `TESTED` / `SIMULATED` | Drift-Plus-Penalty + `AoI` + Exact KKT eMBB/URLLC/mMTC multi-slice allocator + 20-seed Wilcoxon (`p < 0.001 ***`, `SIMULATED`) + real `MEASURED` browser probe |
+| Live WebSocket 3D Twin Sync + Live Demo Auditor | `TESTED` | Thread-safe `run_coroutine_threadsafe` push + measured sync latency (ms) + `tests/e2e/verify_live_demo.py` verifying all 33 routes & 6 GLBs |
 | Literature Review & `#cong-nghe-5g` Dossier | `IMPLEMENTED` | 8 verified Q1/Q2/A* citations (`research/literature-review/LITERATURE_REVIEW.md`) + `docs/competition/REV_WIC_2026_5G_DEEP_DIVE.md` |
 | AI-M7 Digital Twin State Fusion | `TESTED` | Idempotency dedup, out-of-order check, reliability weighting, staleness flags |
 | AI-M8 Bilingual VI/EN RAG Assistant | `TESTED` | RBAC-scoped TF-IDF cosine retrieval, source citations, prompt-injection refusal guard |

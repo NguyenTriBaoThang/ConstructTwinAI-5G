@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { Activity, Gauge, Radio, Zap } from "lucide-react";
+import { Activity, Gauge, Radio, Sliders, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, PageHeader } from "@/components/ui/Primitives";
-import { API_BASE, apiFetch, getStoredTokens } from "@/lib/api";
+import { apiFetch, getApiBase, getStoredTokens } from "@/lib/api";
 
 export default function ProjectNetworkPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -21,6 +21,8 @@ export default function ProjectNetworkPage() {
   const [probeLabel, setProbeLabel] = useState("REAL_BROWSER_LINK");
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<any>(null);
+  const [sliceMbps, setSliceMbps] = useState(4.5);
+  const [mmtcNodes, setMmtcNodes] = useState(120);
 
   const { data: measurements = [] } = useQuery({ queryKey: ["network", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/network`) });
   const { data: imt } = useQuery({ queryKey: ["imt2020", projectId], queryFn: () => apiFetch<any>(`/projects/${projectId}/network/imt2020-matrix`) });
@@ -31,6 +33,16 @@ export default function ProjectNetworkPage() {
   const { data: ablData } = useQuery({
     queryKey: ["ablation", projectId],
     queryFn: () => apiFetch<any>(`/projects/${projectId}/network/ablation`),
+  });
+  const sliceMut = useMutation({
+    mutationFn: () =>
+      apiFetch<any>(`/projects/${projectId}/network/allocate-slices`, {
+        method: "POST",
+        body: JSON.stringify({ total_uplink_mbps: sliceMbps, mmtc_sensor_count: mmtcNodes, active_urllc_alerts: 2, urllc_copies: 3, mmtc_delta_encoding: true }),
+      }),
+  });
+  const sigMut = useMutation({
+    mutationFn: () => apiFetch<any>(`/projects/${projectId}/network/significance?n_seeds=20&scenario=${scenario}`),
   });
 
   // REAL Browser-to-Server RTT, Jitter, Loss, Uplink & Downlink Measurement Probe!
@@ -43,11 +55,12 @@ export default function ProjectNetworkPage() {
       const rtts: number[] = [];
       let fails = 0;
 
+      const base = getApiBase();
       // 1. 6 timed ping echoes for real RTT, jitter & loss
       for (let i = 0; i < 6; i++) {
         const t0 = performance.now();
         try {
-          const r = await fetch(`${API_BASE}/projects/${projectId}/network/probe-ping?size_kb=0&_=${Date.now()}`, { headers: hdrs, cache: "no-store" });
+          const r = await fetch(`${base}/projects/${projectId}/network/probe-ping?size_kb=0&_=${Date.now()}`, { headers: hdrs, cache: "no-store" });
           if (r.ok) rtts.push(performance.now() - t0);
           else fails++;
         } catch {
@@ -63,7 +76,7 @@ export default function ProjectNetworkPage() {
       // 2. Real 512 KB downlink measurement
       const dlBytes = 512 * 1024;
       const td0 = performance.now();
-      const dRes = await fetch(`${API_BASE}/projects/${projectId}/network/probe-ping?size_kb=512&_=${Date.now()}`, { headers: hdrs, cache: "no-store" });
+      const dRes = await fetch(`${base}/projects/${projectId}/network/probe-ping?size_kb=512&_=${Date.now()}`, { headers: hdrs, cache: "no-store" });
       await dRes.arrayBuffer();
       const dlSec = Math.max(0.002, (performance.now() - td0) / 1000);
       const dlMbps = Math.min(2000, (dlBytes * 8) / (dlSec * 1_000_000));
@@ -71,7 +84,7 @@ export default function ProjectNetworkPage() {
       // 3. Real 512 KB uplink measurement
       const payload = new Uint8Array(dlBytes);
       const tu0 = performance.now();
-      await fetch(`${API_BASE}/projects/${projectId}/network/probe-upload`, {
+      await fetch(`${base}/projects/${projectId}/network/probe-upload`, {
         method: "POST",
         headers: { ...hdrs, "Content-Type": "application/octet-stream" },
         body: payload,
@@ -264,6 +277,64 @@ export default function ProjectNetworkPage() {
           </div>
         </Card>
       )}
+
+      {/* AI-M6 v3 KKT Multi-Slice 5G Allocator & 20-Seed Wilcoxon Significance */}
+      <div className="grid gap-5 lg:grid-cols-2 mb-6">
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-display text-sm font-semibold text-white"><Sliders className="h-4 w-4 text-cyan-400" /> AI-M6 v3 KKT 5G Multi-Slice Allocator</div>
+            <Button size="sm" onClick={() => sliceMut.mutate()} disabled={sliceMut.isPending}>Solve KKT</Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 text-xs">
+            <label><div className="flex justify-between"><span>Cell Uplink</span><span className="font-mono text-cyan-300">{sliceMbps} Mbps</span></div><input type="range" min={0.6} max={25} step={0.1} value={sliceMbps} onChange={(e) => setSliceMbps(parseFloat(e.target.value))} className="w-full accent-cyan-400" /></label>
+            <label><div className="flex justify-between"><span>mMTC Sensors</span><span className="font-mono text-emerald-300">{mmtcNodes} nodes</span></div><input type="range" min={20} max={500} step={10} value={mmtcNodes} onChange={(e) => setMmtcNodes(parseInt(e.target.value, 10))} className="w-full accent-emerald-400" /></label>
+          </div>
+          {sliceMut.data && (
+            <div className="space-y-2 text-xs">
+              <div className="flex flex-wrap gap-3 font-mono text-[11px] text-slate-300">
+                <span>URLLC: <strong className="text-amber-300">{sliceMut.data.slices.urllc_reserved_kbps} kbps</strong></span>
+                <span>mMTC: <strong className="text-emerald-300">{sliceMut.data.slices.mmtc_reserved_kbps} kbps</strong></span>
+                <span>eMBB: <strong className="text-cyan-300">{sliceMut.data.slices.embb_allocated_kbps} kbps</strong></span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {sliceMut.data.cameras.map((c: any) => (
+                  <div key={c.camera_code} className="rounded bg-navy-900 p-2">
+                    <div className="flex justify-between"><span className="font-mono text-cyan-400">{c.camera_code}</span><span className="text-amber-300">w={c.risk_weight}</span></div>
+                    <div className="font-semibold text-white">{c.allocated_kbps} kbps</div>
+                    <div className="text-[10px] text-slate-400">{c.resolution} @ {c.fps}fps</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+
+        <Card className="space-y-3 overflow-x-auto">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-semibold text-white">20-Seed Paired Wilcoxon Significance (scipy)</h2>
+            <Button size="sm" variant="secondary" onClick={() => sigMut.mutate()} disabled={sigMut.isPending}>{sigMut.isPending ? "Testing 20 seeds..." : "Run 20-Seed Test"}</Button>
+          </div>
+          {!sigMut.data ? (
+            <p className="text-xs text-slate-400">Run 20 paired Gilbert-Elliott seeds to compute exact 95% Student-t CI, Wilcoxon signed-rank p-values, and Cohen&apos;s d effect size (SIMULATED).</p>
+          ) : (
+            <table className="w-full text-left text-[11px]">
+              <thead className="border-b border-navy-700 text-slate-400 uppercase">
+                <tr><th className="py-1.5 pr-2">Strategy</th><th className="py-1.5 pr-2">Obj (95% CI)</th><th className="py-1.5 pr-2">p-val</th><th className="py-1.5">Sig.</th></tr>
+              </thead>
+              <tbody className="divide-y divide-navy-700/60">
+                {sigMut.data.results.map((r: any) => (
+                  <tr key={r.strategy} className={r.strategy === "LYAPUNOV_SEMANTIC" ? "bg-emerald-500/10" : ""}>
+                    <td className="py-1.5 pr-2 font-mono text-cyan-300">{r.strategy}</td>
+                    <td className="py-1.5 pr-2 font-mono">{r.obj_mean.toFixed(4)} ± {r.obj_ci95_half.toFixed(4)}</td>
+                    <td className="py-1.5 pr-2 font-mono">{r.wilcoxon_p_vs_lyapunov ?? "—"}</td>
+                    <td className="py-1.5 font-mono text-amber-300">{r.significance}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
 
       {ablData?.ablation && imt && (
         <Card className="overflow-x-auto">

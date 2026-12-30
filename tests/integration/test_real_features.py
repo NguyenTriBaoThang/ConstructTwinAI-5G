@@ -91,3 +91,71 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
         assert by_s["LYAPUNOV_SEMANTIC"]["event_recovery_rate_pct"] > by_s["FIXED_BITRATE"]["event_recovery_rate_pct"]
         assert by_s["LYAPUNOV_SEMANTIC"]["events_dropped"] == 0
         assert by_s["FIXED_BITRATE"]["events_dropped"] > 0
+
+        # 6. AI-M3 Real Before/After ORB-RANSAC visual change detection (real OpenCV pixels!)
+        from PIL import ImageDraw
+        im_before = Image.new("RGB", (400, 300), (40, 50, 65))
+        db1 = ImageDraw.Draw(im_before)
+        for x in range(20, 380, 40):
+            db1.rectangle([x, 40, x + 22, 260], outline=(180, 190, 200), width=2)
+        im_after = im_before.copy()
+        db2 = ImageDraw.Draw(im_after)
+        # Add newly constructed orange beam + concrete wall in after-photo
+        db2.rectangle([120, 90, 290, 210], fill=(235, 130, 30))
+        b1_buf, b2_buf = io.BytesIO(), io.BytesIO()
+        im_before.save(b1_buf, format="PNG")
+        im_after.save(b2_buf, format="PNG")
+        r_diff = client.post(
+            f"/api/v1/projects/{pid}/progress/compare-photos",
+            files={
+                "before_file": ("before.png", io.BytesIO(b1_buf.getvalue()), "image/png"),
+                "after_file": ("after.png", io.BytesIO(b2_buf.getvalue()), "image/png"),
+            },
+            headers=h,
+        )
+        assert r_diff.status_code == 200, r_diff.text
+        d_json = r_diff.json()
+        assert d_json["data_source"] == "REAL_CV"
+        assert d_json["change_area_pct"] > 5.0
+        assert d_json["regions_detected"] >= 1
+        assert len(d_json["overlay_png_base64"]) > 200
+
+        # 7. AI-M6 v3 KKT 5G Multi-Slice Allocator & 20-Seed Wilcoxon significance
+        r_sl = client.post(
+            f"/api/v1/projects/{pid}/network/allocate-slices",
+            json={"total_uplink_mbps": 4.5, "mmtc_sensor_count": 120, "active_urllc_alerts": 2},
+            headers=h,
+        )
+        assert r_sl.status_code == 200, r_sl.text
+        cams = {c["camera_code"]: c["allocated_kbps"] for c in r_sl.json()["cameras"]}
+        assert cams["CAM-CRANE-01"] > cams["CAM-GATE-01"]
+
+        r_sig = client.get(f"/api/v1/projects/{pid}/network/significance?n_seeds=10", headers=h)
+        assert r_sig.status_code == 200, r_sig.text
+        fixed_row = next(x for x in r_sig.json()["results"] if x["strategy"] == "FIXED_BITRATE")
+        assert fixed_row["wilcoxon_p_vs_lyapunov"] < 0.01
+
+        # 8. Report exports actually respect report_type (Bug #5 regression test)
+        r_net_rep = client.post(f"/api/v1/projects/{pid}/reports", json={"report_type": "NETWORK", "file_format": "CSV"}, headers=h)
+        assert r_net_rep.status_code == 201
+        r_net_csv = client.get(f"/api/v1/projects/{pid}/reports/{r_net_rep.json()['id']}/download", headers=h)
+        assert r_net_csv.status_code == 200 and "RTT ms" in r_net_csv.text
+
+        r_safe_rep = client.post(f"/api/v1/projects/{pid}/reports", json={"report_type": "SAFETY", "file_format": "CSV"}, headers=h)
+        assert r_safe_rep.status_code == 201
+        r_safe_csv = client.get(f"/api/v1/projects/{pid}/reports/{r_safe_rep.json()['id']}/download", headers=h)
+        assert r_safe_csv.status_code == 200 and "Severity" in r_safe_csv.text
+
+        # 9. Threadsafe WebSocket live broadcast verification (Bug #7 regression test)
+        with client.websocket_connect(f"/api/v1/ws/projects/{pid}?token={auth['access_token']}") as ws:
+            conn_msg = ws.receive_json()
+            assert conn_msg["type"] == "CONNECTED"
+            post_res = client.post(
+                f"/api/v1/projects/{pid}/telemetry",
+                json={"device_code": "DEV-CRANE-01", "sequence_num": 777, "idempotency_key": f"ws-test-{uuid.uuid4().hex[:8]}", "temperature_c": 42.0, "vibration_mms": 2.3, "data_source": "SIMULATED"},
+                headers=h,
+            )
+            assert post_res.status_code == 201
+            ws_ev = ws.receive_json()
+            assert ws_ev["type"] == "ASSET_STATE_UPDATED"
+            assert ws_ev["asset_code"] == "CT-CRANE-01"

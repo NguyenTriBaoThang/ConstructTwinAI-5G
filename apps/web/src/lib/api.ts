@@ -1,10 +1,34 @@
 import { cn } from "./utils";
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const ENV_API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const ENV_WS = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/api/v1/ws";
 
-export const WS_BASE =
-  process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/api/v1/ws";
+/**
+ * Dynamically adapts localhost API/WS URLs to the current browser host IP when
+ * accessed over a local LAN / 5G smartphone hotspot (e.g. http://192.168.x.x:3000).
+ */
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1" && ENV_API.includes("localhost")) {
+      return ENV_API.replace("localhost", host);
+    }
+  }
+  return ENV_API;
+}
+
+export function getWsBase(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1" && ENV_WS.includes("localhost")) {
+      return ENV_WS.replace("localhost", host);
+    }
+  }
+  return ENV_WS;
+}
+
+export const API_BASE = ENV_API;
+export const WS_BASE = ENV_WS;
 
 export interface AuthUser {
   id: string;
@@ -62,21 +86,37 @@ export class ApiError extends Error {
   }
 }
 
+// Single-flight mutex prevents parallel 401 calls from triggering backend refresh-token replay revocation
+let refreshInFlight: Promise<string | null> | null = null;
+
 async function refreshTokens(): Promise<string | null> {
-  const { refresh } = getStoredTokens();
-  if (!refresh) return null;
-  const res = await fetch(`${API_BASE}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refresh }),
-  });
-  if (!res.ok) {
-    clearStoredAuth();
-    return null;
-  }
-  const data = await res.json();
-  setStoredAuth(data.access_token, data.refresh_token, data.user);
-  return data.access_token;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const { refresh } = getStoredTokens();
+      if (!refresh) return null;
+      const res = await fetch(`${getApiBase()}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      if (!res.ok) {
+        clearStoredAuth();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("ctai:auth-expired"));
+        }
+        return null;
+      }
+      const data = await res.json();
+      setStoredAuth(data.access_token, data.refresh_token, data.user);
+      return data.access_token as string;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 export async function apiFetch<T = any>(
@@ -93,12 +133,14 @@ export async function apiFetch<T = any>(
     headers.set("Authorization", `Bearer ${access}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${getApiBase()}${path}`, { ...options, headers });
 
   if (res.status === 401 && retry && !path.startsWith("/auth/")) {
     const newAccess = await refreshTokens();
     if (newAccess) {
-      return apiFetch<T>(path, options, false);
+      const retryHeaders = new Headers(options.headers || {});
+      retryHeaders.set("Authorization", `Bearer ${newAccess}`);
+      return apiFetch<T>(path, { ...options, headers: retryHeaders }, false);
     }
   }
 

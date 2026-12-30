@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, ShieldAlert, Upload, Video, VideoOff } from "lucide-react";
+import { Camera, Play, ShieldAlert, Square, Upload, Video, VideoOff } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, EmptyState, PageHeader } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api";
@@ -18,24 +18,49 @@ const DEFAULT_ZONE: [number, number][] = [
 export default function ProjectCamerasPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const qc = useQueryClient();
-  const { data: cameras = [], isLoading } = useQuery({ queryKey: ["cameras", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/cameras`) });
+  const { data: cameras = [], isLoading, error } = useQuery({ queryKey: ["cameras", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/cameras`) });
+  const { data: cvStatus } = useQuery({ queryKey: ["cv-status", projectId], queryFn: () => apiFetch<any>(`/projects/${projectId}/cv/status`) });
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const inFlightRef = useRef(false);
+
   const [camActive, setCamActive] = useState(false);
+  const [continuousLoop, setContinuousLoop] = useState(false);
   const [autoIncident, setAutoIncident] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [err, setErr] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
+  const clearOverlay = () => {
+    const canvas = overlayRef.current;
+    if (!canvas) return;
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
+  useEffect(() => {
+    return () => {
+      const stream = videoRef.current?.srcObject as MediaStream | null;
+      stream?.getTracks().forEach((t) => t.stop());
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
+
   const startWebcam = async () => {
     setErr("");
+    clearOverlay();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
+      }
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
       }
       setPreviewUrl(null);
       setCamActive(true);
@@ -45,46 +70,69 @@ export default function ProjectCamerasPage() {
   };
 
   const stopWebcam = () => {
+    setContinuousLoop(false);
     const stream = videoRef.current?.srcObject as MediaStream | null;
     stream?.getTracks().forEach((t) => t.stop());
     if (videoRef.current) videoRef.current.srcObject = null;
     setCamActive(false);
+    clearOverlay();
   };
 
+  // Compute exact content rect inside object-contain box so bounding boxes align on ALL aspect ratios (4:3, portrait, 16:9)!
   const drawOverlays = (detData: any) => {
     const canvas = overlayRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Draw restricted zone polygon
+    const cw = canvas.clientWidth || 640;
+    const ch = canvas.clientHeight || 360;
+    canvas.width = cw;
+    canvas.height = ch;
+    ctx.clearRect(0, 0, cw, ch);
+
+    const srcW = detData?.image_size?.width || (camActive ? videoRef.current?.videoWidth : imgRef.current?.naturalWidth) || 640;
+    const srcH = detData?.image_size?.height || (camActive ? videoRef.current?.videoHeight : imgRef.current?.naturalHeight) || 360;
+    const scale = Math.min(cw / Math.max(1, srcW), ch / Math.max(1, srcH));
+    const rw = srcW * scale;
+    const rh = srcH * scale;
+    const ox = (cw - rw) * 0.5;
+    const oy = (ch - rh) * 0.5;
+
+    // Restricted zone polygon aligned strictly to media pixels
     ctx.strokeStyle = "#F59E0B";
     ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     DEFAULT_ZONE.forEach(([x, y], i) => {
-      if (i === 0) ctx.moveTo(x * canvas.width, y * canvas.height);
-      else ctx.lineTo(x * canvas.width, y * canvas.height);
+      const px = ox + x * rw;
+      const py = oy + y * rh;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     });
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Draw real detections
     for (const d of detData.detections || []) {
       const [x1, y1, x2, y2] = d.bbox_norm;
       const inZone = (detData.zone_intrusions || []).some((z: any) => z.track_id === d.track_id);
+      const bx = ox + x1 * rw;
+      const by = oy + y1 * rh;
+      const bw = (x2 - x1) * rw;
+      const bh = (y2 - y1) * rh;
       ctx.strokeStyle = inZone ? "#EF4444" : "#22D3EE";
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(x1 * canvas.width, y1 * canvas.height, (x2 - x1) * canvas.width, (y2 - y1) * canvas.height);
+      ctx.strokeRect(bx, by, bw, bh);
       ctx.fillStyle = inZone ? "#EF4444" : "#06B6D4";
       ctx.font = "bold 12px monospace";
-      ctx.fillText(`${d.cls} #${d.track_id ?? "-"} ${Math.round(d.conf * 100)}%`, x1 * canvas.width + 2, Math.max(14, y1 * canvas.height - 4));
+      ctx.fillText(`${d.cls} #${d.track_id ?? "-"} ${Math.round(d.conf * 100)}%`, bx + 2, Math.max(14, by - 4));
     }
   };
 
   const runDetectionBlob = async (blob: Blob, filename = "frame.jpg") => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setDetecting(true);
     setErr("");
     try {
@@ -102,27 +150,40 @@ export default function ProjectCamerasPage() {
     } catch (e: any) {
       setErr(e.message || "Detection failed.");
     } finally {
+      inFlightRef.current = false;
       setDetecting(false);
     }
   };
 
   const captureWebcamFrame = () => {
     const v = videoRef.current;
-    if (!v || !camActive) return;
+    if (!v || !camActive || !v.videoWidth) return;
     const tmp = document.createElement("canvas");
-    tmp.width = v.videoWidth || 640;
-    tmp.height = v.videoHeight || 360;
+    tmp.width = v.videoWidth;
+    tmp.height = v.videoHeight;
     tmp.getContext("2d")?.drawImage(v, 0, 0);
     tmp.toBlob((blob) => {
       if (blob) runDetectionBlob(blob, "webcam.jpg");
-    }, "image/jpeg", 0.9);
+    }, "image/jpeg", 0.85);
   };
+
+  // Continuous real-time 1 FPS webcam detection loop when toggled on
+  useEffect(() => {
+    if (!camActive || !continuousLoop) return;
+    const timer = setInterval(captureWebcamFrame, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camActive, continuousLoop, autoIncident]);
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     stopWebcam();
-    setPreviewUrl(URL.createObjectURL(file));
+    clearOverlay();
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    const nextUrl = URL.createObjectURL(file);
+    previewUrlRef.current = nextUrl;
+    setPreviewUrl(nextUrl);
     runDetectionBlob(file, file.name);
   };
 
@@ -130,13 +191,13 @@ export default function ProjectCamerasPage() {
     <AppShell projectId={projectId}>
       <PageHeader
         title="Real Computer Vision Safety Studio & Cameras"
-        subtitle="Runs REAL pixel-level inference (YOLO11/RT-DETR if weights in ai/weights/, else OpenCV 4.x HOG People Detector) + ByteTrackLite + Polygon Zone Intrusion."
-        badge={<Badge status="ONLINE">REAL_CV BACKEND</Badge>}
+        subtitle="Hot-loads YOLO11/RT-DETR (.pt/.onnx) in ai/weights/ or runs real OpenCV 4.14 HOG People Detector + ByteTrackLite + Polygon Intrusion."
+        badge={<Badge status="ONLINE">{cvStatus?.active_tier || "REAL_CV"}</Badge>}
       />
 
       {err && <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">{err}</div>}
+      {error && <EmptyState message={(error as Error).message} />}
 
-      {/* REAL Live Webcam & Upload Inference Studio */}
       <Card className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex flex-wrap gap-2">
@@ -145,7 +206,10 @@ export default function ProjectCamerasPage() {
             ) : (
               <>
                 <Button size="sm" variant="secondary" onClick={captureWebcamFrame} disabled={detecting}>
-                  <Camera className="h-3.5 w-3.5" /> {detecting ? "Detecting..." : "Capture & Detect"}
+                  <Camera className="h-3.5 w-3.5" /> {detecting ? "Detecting..." : "Capture Once"}
+                </Button>
+                <Button size="sm" variant={continuousLoop ? "danger" : "primary"} onClick={() => setContinuousLoop((v) => !v)}>
+                  {continuousLoop ? <><Square className="h-3 w-3" /> Stop Live 1fps</> : <><Play className="h-3 w-3" /> Live 1fps Loop</>}
                 </Button>
                 <Button size="sm" variant="outline" onClick={stopWebcam}><VideoOff className="h-3.5 w-3.5" /> Stop</Button>
               </>
@@ -164,20 +228,20 @@ export default function ProjectCamerasPage() {
         <div className="grid gap-5 lg:grid-cols-3">
           <div className="relative lg:col-span-2 aspect-video overflow-hidden rounded-xl border border-navy-700 bg-navy-950 flex items-center justify-center">
             <video ref={videoRef} muted playsInline className={`h-full w-full object-contain ${camActive ? "block" : "hidden"}`} />
-            {previewUrl && !camActive && <img src={previewUrl} alt="Uploaded frame" className="h-full w-full object-contain" />}
+            {previewUrl && !camActive && <img ref={imgRef} src={previewUrl} alt="Uploaded frame" className="h-full w-full object-contain" />}
             {!camActive && !previewUrl && (
               <div className="p-6 text-center text-xs text-slate-400">
-                Click <strong>Start Real Webcam</strong> or <strong>Upload Real Photo</strong> to execute real OpenCV/YOLO inference.<br />
-                Amber polygon marks the restricted safety zone. Facial recognition is disabled.
+                Click <strong>Start Real Webcam</strong> or <strong>Upload Real Photo</strong> to execute real OpenCV/ONNX/YOLO inference.<br />
+                Aspect-ratio aligned overlay draws exact bounding boxes &amp; restricted safety zone. Facial recognition is disabled.
               </div>
             )}
-            <canvas ref={overlayRef} width={640} height={360} className="pointer-events-none absolute inset-0 h-full w-full" />
+            <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full" />
           </div>
 
           <div className="rounded-xl border border-navy-700 bg-navy-900/70 p-4 text-xs space-y-2.5">
             <div className="font-display font-semibold text-white flex items-center gap-1.5"><ShieldAlert className="h-4 w-4 text-amber-400" /> Inference Diagnostics</div>
             {!result ? (
-              <p className="text-slate-400">No frame analyzed yet.</p>
+              <p className="text-slate-400">Active tier: <code className="text-cyan-300">{cvStatus?.active_tier || "checking..."}</code>. Capture or upload a frame to run real detection.</p>
             ) : (
               <>
                 <div><span className="text-slate-400">Backend:</span> <strong className="font-mono text-cyan-300">{result.backend}</strong></div>
@@ -196,7 +260,6 @@ export default function ProjectCamerasPage() {
         </div>
       </Card>
 
-      {/* Registered RTSP/WebRTC Cameras */}
       {isLoading ? <EmptyState message="Loading cameras..." /> : (
         <div className="grid gap-4 md:grid-cols-2">
           {cameras.map((c) => (

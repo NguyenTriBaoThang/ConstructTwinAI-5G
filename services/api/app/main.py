@@ -1,6 +1,7 @@
 """ConstructTwinAI-5G FastAPI Application Entrypoint."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -11,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.security import api_rate_limiter
+from app.core.websocket import ws_manager
 from app.routers import auth, operations, platform, projects
 from app.services.mqtt_bridge import mqtt_bridge
 from app.services.seed import seed_all
@@ -21,6 +23,8 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Capture active event loop so threadpool endpoints & MQTT bridge can broadcast live WS events
+    ws_manager.set_loop(asyncio.get_running_loop())
     # Ensure schema exists and idempotently seed RBAC & demo data (local dev)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
@@ -35,7 +39,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ConstructTwinAI-5G API",
-    version=settings.APP_VERSION,
+    version="1.3.0-real",
     description=(
         "Intelligent Digital Twin Framework for Real-Time Construction Progress Monitoring, "
         "Occupational Safety and Operational Optimization over 5G Networks. "
@@ -47,9 +51,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Allow configured origins plus private LAN origins in development (enables real 5G smartphone testing)
+cors_regex = (
+    r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$"
+    if settings.APP_ENV == "development"
+    else None
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=cors_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -65,7 +77,7 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
     return response
 
 

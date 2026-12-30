@@ -16,6 +16,8 @@ interface AppState {
   toggleReducedMotion: () => void;
 }
 
+let listenerBound = false;
+
 export const useAppStore = create<AppState>((set) => ({
   user: null,
   hydrated: false,
@@ -24,11 +26,30 @@ export const useAppStore = create<AppState>((set) => ({
   hydrate: () => {
     const u = getStoredUser();
     const savedLoc = (typeof window !== "undefined" ? localStorage.getItem("ctai_locale") : null) as Locale | null;
-    set({ user: u, hydrated: true, locale: savedLoc === "en" ? "en" : "vi" });
+    const savedRm = typeof window !== "undefined" ? localStorage.getItem("ctai_reduced_motion") : null;
+    const prefersRm =
+      typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (typeof window !== "undefined" && !listenerBound) {
+      listenerBound = true;
+      window.addEventListener("ctai:auth-expired", () => {
+        clearStoredAuth();
+        set({ user: null });
+      });
+    }
+    set({
+      user: u,
+      hydrated: true,
+      locale: savedLoc === "en" ? "en" : "vi",
+      reducedMotion: savedRm !== null ? savedRm === "true" : Boolean(prefersRm),
+    });
   },
   setSession: (access, refresh, user) => {
     setStoredAuth(access, refresh, user);
-    set({ user, locale: user.preferred_locale === "en" ? "en" : "vi" });
+    const savedLoc = typeof window !== "undefined" ? localStorage.getItem("ctai_locale") : null;
+    set({
+      user,
+      locale: savedLoc ? (savedLoc === "en" ? "en" : "vi") : user.preferred_locale === "en" ? "en" : "vi",
+    });
   },
   logoutLocal: () => {
     clearStoredAuth();
@@ -38,5 +59,10 @@ export const useAppStore = create<AppState>((set) => ({
     if (typeof window !== "undefined") localStorage.setItem("ctai_locale", loc);
     set({ locale: loc });
   },
-  toggleReducedMotion: () => set((s) => ({ reducedMotion: !s.reducedMotion })),
+  toggleReducedMotion: () =>
+    set((s) => {
+      const next = !s.reducedMotion;
+      if (typeof window !== "undefined") localStorage.setItem("ctai_reduced_motion", String(next));
+      return { reducedMotion: next };
+    }),
 }));

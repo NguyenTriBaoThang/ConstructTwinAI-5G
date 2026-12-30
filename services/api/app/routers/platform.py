@@ -34,9 +34,11 @@ from app.schemas.common import AssistantQueryRequest
 from app.services.mqtt_bridge import mqtt_bridge
 from app.services.network_optimizer import (
     NetworkState,
+    allocate_5g_slices,
     compare_all_strategies,
     get_imt2020_comparison_matrix,
     run_ablation_study,
+    run_statistical_significance_study,
     simulate_link_trace,
 )
 from app.services.rag_assistant import answer_query
@@ -188,6 +190,16 @@ def run_aim6_v2_benchmark(seed: int = 42, n_slots: int = 120):
 @router.get("/ai/imt2020")
 def get_public_imt2020_matrix():
     return get_imt2020_comparison_matrix()
+
+
+@router.get("/ai/experiments/significance")
+def get_public_significance(n_seeds: int = 20, scenario: str = "CRANE_HANDOVER_5G_4G"):
+    return run_statistical_significance_study(n_seeds=n_seeds, n_slots=120, scenario=scenario)
+
+
+@router.get("/ai/slices-preview")
+def get_public_slice_preview(total_uplink_mbps: float = 12.0, mmtc_sensors: int = 120):
+    return allocate_5g_slices(total_uplink_mbps=total_uplink_mbps, mmtc_sensor_count=mmtc_sensors)
 
 
 @router.post("/assistant/query")

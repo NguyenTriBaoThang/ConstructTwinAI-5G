@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState } from "react";
-import { ArrowLeft, Camera, Eye, Layers, Moon, Radio, Ruler, ShieldAlert, Sun, Sunset, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, ShieldAlert, Sun, Sunset, Upload } from "lucide-react";
 import { CAMERA_PRESETS, type TwinAssetInfo, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
 import { Badge, Button } from "@/components/ui/Primitives";
 
@@ -50,14 +50,26 @@ export default function PublicDemoPage() {
   const [measureMode, setMeasureMode] = useState(false);
   const [measuredM, setMeasuredM] = useState<number | null>(null);
   const [preset, setPreset] = useState<string | null>("overview");
+  const [presetTrigger, setPresetTrigger] = useState(0);
+  const [sectionCut, setSectionCut] = useState<number | null>(null);
   const [extraUrl, setExtraUrl] = useState<string | null>(null);
+  const extraUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (extraUrlRef.current) URL.revokeObjectURL(extraUrlRef.current);
+    };
+  }, []);
 
   const selectedInfo = DEMO_ASSETS.find((a) => a.asset_code === selected);
 
   const handleImportGlb = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setExtraUrl(URL.createObjectURL(file));
+    if (extraUrlRef.current) URL.revokeObjectURL(extraUrlRef.current);
+    const url = URL.createObjectURL(file);
+    extraUrlRef.current = url;
+    setExtraUrl(url);
   };
 
   return (
@@ -79,6 +91,8 @@ export default function PublicDemoPage() {
         onMeasureResult={setMeasuredM}
         extraGlbUrl={extraUrl}
         cameraPreset={preset}
+        presetTrigger={presetTrigger}
+        sectionCutY={sectionCut}
       />
 
       {/* Top HUD Bar */}
@@ -108,7 +122,7 @@ export default function PublicDemoPage() {
       <div className="fixed bottom-4 left-1/2 z-20 -translate-x-1/2 hidden md:flex items-center gap-1.5 rounded-xl glass-panel px-2.5 py-2">
         <Camera className="h-3.5 w-3.5 text-cyan-400 mx-1" />
         {CAMERA_PRESETS.map((cp) => (
-          <button key={cp.id} onClick={() => setPreset(cp.id)} className={`rounded-lg px-2.5 py-1 text-[11px] transition ${preset === cp.id ? "bg-cyan-500 text-navy-950 font-semibold" : "text-slate-300 hover:bg-navy-800"}`}>
+          <button key={cp.id} onClick={() => { setPreset(cp.id); setPresetTrigger((n) => n + 1); }} className={`rounded-lg px-2.5 py-1 text-[11px] transition ${preset === cp.id ? "bg-cyan-500 text-navy-950 font-semibold" : "text-slate-300 hover:bg-navy-800"}`}>
             {cp.label}
           </button>
         ))}
@@ -121,6 +135,11 @@ export default function PublicDemoPage() {
         <div>
           <div className="mb-1 flex justify-between text-slate-300"><span>Exploded View</span><span className="font-mono text-cyan-400">{Math.round(exploded * 100)}%</span></div>
           <input type="range" min={0} max={1} step={0.05} value={exploded} onChange={(e) => setExploded(parseFloat(e.target.value))} className="w-full accent-cyan-400" />
+        </div>
+
+        <div>
+          <div className="mb-1 flex justify-between text-slate-300"><span className="inline-flex items-center gap-1"><Scissors className="h-3 w-3 text-amber-400" /> Section Cut</span><span className="font-mono text-amber-400">{sectionCut === null ? "OFF" : `${sectionCut} m`}</span></div>
+          <input type="range" min={2} max={28} step={1} value={sectionCut ?? 28} onChange={(e) => { const v = parseFloat(e.target.value); setSectionCut(v >= 28 ? null : v); }} className="w-full accent-amber-400" />
         </div>
 
         <div>

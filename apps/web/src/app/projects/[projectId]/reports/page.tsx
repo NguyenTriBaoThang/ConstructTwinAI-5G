@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, PageHeader } from "@/components/ui/Primitives";
-import { API_BASE, apiFetch, getStoredTokens } from "@/lib/api";
+import { API_BASE, apiFetch, getApiBase, getStoredTokens } from "@/lib/api";
 import { fmtDate } from "@/lib/utils";
 
 export default function ProjectReportsPage() {
@@ -26,7 +26,7 @@ export default function ProjectReportsPage() {
 
   const downloadReport = async (rep: any) => {
     const { access } = getStoredTokens();
-    const res = await fetch(`${API_BASE}/projects/${projectId}/reports/${rep.id}/download`, {
+    const res = await fetch(`${getApiBase()}/projects/${projectId}/reports/${rep.id}/download`, {
       headers: access ? { Authorization: `Bearer ${access}` } : {},
     });
     if (!res.ok) return setErr("Download rejected or failed.");

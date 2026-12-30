@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0-real-audit] — 2026-12-30
+
+### Added (Real Q1/A* Algorithms, Live 3D Sync & MotionSites UI)
+- **AI-M6 v3 Exact KKT 5G Multi-Slice Allocator & 20-Seed Wilcoxon Significance:** Convex weighted proportional-fairness dual bisection (`allocate_5g_slices`) reserving URLLC-class + delta mMTC before water-filling 4 site eMBB cameras; 20-seed paired Wilcoxon signed-rank test + 95% Student-t CI + Cohen's d (`scipy.stats`, `p < 0.001 ***` vs all 5 baselines, labeled `SIMULATED`).
+- **AI-M3 Real Before/After Visual Change Detection (`visual_change.py`, `POST /progress/compare-photos`):** Illumination-normalized OpenCV ORB + RANSAC Homography registration + LAB Delta-E structural change heatmap PNG.
+- **Hot-Reloadable CV Runtime (`cv_detector.py`):** Tier 1 Ultralytics `.pt`, Tier 2 OpenCV DNN `.onnx`, Tier 3 OpenCV 4.14 HOG fallback + `ai/training/train_sh17_detector.py` reproducible training/ONNX export script.
+- **3D Digital Twin & MotionSites-Style Polish:** Live auto-reconnecting WebSocket feed + measured E2E sync latency (ms), 1-click live demo injector inside 3D HUD, horizontal **Section Plane Cut**, Asset Search, clickable landing-page chapter rail + top scroll-progress hairline + interactive KKT 5G slice sandbox.
+- **Automated Live Demo Auditor (`tests/e2e/verify_live_demo.py`):** Audits all 33 live Next.js routes, all 6 GLB files, real WebSocket sync latency, CV, ORB-RANSAC, IFC, KKT, Wilcoxon, probes, reports, and RBAC against live servers.
+
+### Fixed (Real Bugs Found in Audit)
+- **Thread-Safe WebSocket Broadcast (`websocket.py`, `main.py`):** Captured FastAPI event loop in lifespan and used `asyncio.run_coroutine_threadsafe` so synchronous FastAPI endpoints & MQTT threads actually push live events to 3D Digital Twin clients.
+- **Concurrent 401 Refresh-Token Replay Race (`api.ts`, `useAppStore.ts`):** Added single-flight `refreshInFlight` mutex + `"ctai:auth-expired"` store sync + dynamic LAN host detection for real 5G smartphone testing.
+- **Responsive Mobile/Tablet Drawer (`AppShell.tsx`):** Added mobile header + slide-over navigation drawer (`< 1024px`) and pre-hydration loading guard.
+- **Report Type Export Bug (`operations.py`):** `download_report` now exports type-specific tables (`PROGRESS`, `SAFETY`, `EQUIPMENT`, `NETWORK`, `DAILY`) instead of always exporting WBS tasks.
+- **Webcam Aspect-Ratio Overlay Alignment & Memory Leaks (`cameras/page.tsx`, `demo/page.tsx`):** Fixed letterboxed `<canvas>` box alignment, cleared stale overlays, revoked `objectURL`s, added continuous 1 FPS loop, and changed Nginx/API `Permissions-Policy` to `camera=(self)`.
+- **Re-Clickable Camera Presets (`ConstructionTwinScene.tsx`):** Added `presetTrigger` counter so re-clicking the active preset always flies back smoothly.
+- **Site Engineer Progress Submission (`progress/page.tsx`):** Role-aware Submit (Pending) vs Verify & Sync controls.
+
 ## [1.2.0-real] — 2026-12-30
 
 ### Added (Real Execution Upgrades)

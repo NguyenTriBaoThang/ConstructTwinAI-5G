@@ -1,13 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, ShieldAlert, Eye, Ruler, Radio, Camera } from "lucide-react";
+import { Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, Search, ShieldAlert, Sun, Sunset, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, EmptyState } from "@/components/ui/Primitives";
-import { apiFetch, getStoredTokens, WS_BASE } from "@/lib/api";
+import { apiFetch, getStoredTokens, getWsBase } from "@/lib/api";
 import { CAMERA_PRESETS, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
 
 const ConstructionTwinScene = dynamic(
@@ -15,20 +15,37 @@ const ConstructionTwinScene = dynamic(
   { ssr: false }
 );
 
+interface WsFeedItem {
+  id: string;
+  type: string;
+  detail: string;
+  ts: string;
+  syncMs?: number;
+}
+
 export default function ProjectDigitalTwinPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const qc = useQueryClient();
   const [selectedCode, setSelectedCode] = useState<string | null>("CT-CRANE-01");
+  const [searchQ, setSearchQ] = useState("");
   const [exploded, setExploded] = useState(0);
   const [isolatedFloor, setIsolatedFloor] = useState<number | null>(null);
+  const [sectionCut, setSectionCut] = useState<number | null>(null);
   const [showZones, setShowZones] = useState(true);
   const [showMarkers, setShowMarkers] = useState(true);
   const [show5gLinks, setShow5gLinks] = useState(true);
   const [heatmap, setHeatmap] = useState(false);
+  const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [preset, setPreset] = useState<string | null>("overview");
+  const [presetTrigger, setPresetTrigger] = useState(0);
   const [measureMode, setMeasureMode] = useState(false);
   const [measuredM, setMeasuredM] = useState<number | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [lastSyncMs, setLastSyncMs] = useState<number | null>(null);
+  const [feed, setFeed] = useState<WsFeedItem[]>([]);
+  const [injecting, setInjecting] = useState(false);
+  const [injectMsg, setInjectMsg] = useState("");
+  const pendingSentRef = useRef<number | null>(null);
 
   const { data: twin, isLoading, error } = useQuery({
     queryKey: ["twin", projectId],
@@ -36,25 +53,91 @@ export default function ProjectDigitalTwinPage() {
     refetchInterval: 15_000,
   });
 
-  // Authenticated project-scoped WebSocket live sync
+  // Auto-reconnecting project-scoped WebSocket with REAL round-trip sync latency tracking
   useEffect(() => {
-    const { access } = getStoredTokens();
-    if (!access || !projectId) return;
+    if (!projectId) return;
     let ws: WebSocket | null = null;
-    try {
-      ws = new WebSocket(`${WS_BASE}/projects/${projectId}?token=${encodeURIComponent(access)}`);
-      ws.onopen = () => setWsConnected(true);
-      ws.onclose = () => setWsConnected(false);
-      ws.onmessage = () => {
-        qc.invalidateQueries({ queryKey: ["twin", projectId] });
-      };
-    } catch {
-      setWsConnected(false);
-    }
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+
+    const connect = () => {
+      const { access } = getStoredTokens();
+      if (!access || disposed) return;
+      try {
+        ws = new WebSocket(`${getWsBase()}/projects/${projectId}?token=${encodeURIComponent(access)}`);
+        ws.onopen = () => setWsConnected(true);
+        ws.onclose = () => {
+          setWsConnected(false);
+          if (!disposed) {
+            retryTimer = setTimeout(connect, 3500);
+          }
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "CONNECTED") return;
+            let syncMs: number | undefined;
+            if (pendingSentRef.current !== null) {
+              syncMs = Math.round(performance.now() - pendingSentRef.current);
+              setLastSyncMs(syncMs);
+              pendingSentRef.current = null;
+            }
+            setFeed((prev) => [
+              {
+                id: `${Date.now()}-${Math.random()}`,
+                type: msg.type || "EVENT",
+                detail: msg.asset_code ? `${msg.asset_code} → ${msg.status || msg.actual_pct + "%"}` : (msg.incident_type || "State updated"),
+                ts: new Date().toLocaleTimeString(),
+                syncMs,
+              },
+              ...prev.slice(0, 5),
+            ]);
+            qc.invalidateQueries({ queryKey: ["twin", projectId] });
+          } catch {
+            /* ignore ping/pong */
+          }
+        };
+      } catch {
+        setWsConnected(false);
+      }
+    };
+    connect();
+
     return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
       ws?.close();
     };
   }, [projectId, qc]);
+
+  const triggerLiveSyncDemo = async (deviceCode: string, assetCode: string, spike: boolean) => {
+    setInjecting(true);
+    setInjectMsg("");
+    pendingSentRef.current = performance.now();
+    try {
+      const res = await apiFetch<any>(`/projects/${projectId}/telemetry`, {
+        method: "POST",
+        body: JSON.stringify({
+          device_code: deviceCode,
+          sequence_num: Math.floor(Date.now() / 1000) % 100000,
+          idempotency_key: `twin-hud:${deviceCode}:${Date.now()}`,
+          temperature_c: spike ? 72.4 : 36.8,
+          vibration_mms: spike ? 9.8 : 2.1,
+          current_a: spike ? 32.5 : 18.2,
+          voltage_v: 380.1,
+          data_source: "SIMULATED",
+        }),
+      });
+      setSelectedCode(assetCode);
+      setInjectMsg(`${assetCode} fused → ${res.fused_status} via live WebSocket`);
+      qc.invalidateQueries({ queryKey: ["twin", projectId] });
+    } catch (e: any) {
+      pendingSentRef.current = null;
+      setInjectMsg(e.message || "Requires telemetry:ingest role (Admin / IoT Tech).");
+    } finally {
+      setInjecting(false);
+    }
+  };
 
   const markers: TwinMarker[] = useMemo(() => {
     if (!twin) return [];
@@ -70,6 +153,12 @@ export default function ProjectDigitalTwinPage() {
     return list;
   }, [twin]);
 
+  const filteredAssets = useMemo(() => {
+    const q = searchQ.trim().toLowerCase();
+    if (!q || !twin?.assets) return [];
+    return twin.assets.filter((a: any) => a.asset_code.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)).slice(0, 6);
+  }, [searchQ, twin]);
+
   const selectedAsset = (twin?.assets || []).find((a: any) => a.asset_code === selectedCode);
 
   return (
@@ -82,18 +171,34 @@ export default function ProjectDigitalTwinPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-xl font-bold text-white">3D Digital Twin Command Center</h1>
                 <Badge status={wsConnected ? "ONLINE" : "OFFLINE"}>
-                  <Radio className="h-3 w-3" /> {wsConnected ? "WS LIVE" : "WS POLLING"}
+                  <Radio className="h-3 w-3" /> {wsConnected ? "WS LIVE" : "RECONNECTING"}
                 </Badge>
-                <Badge status="SIMULATED">SIMULATED STREAM</Badge>
+                {lastSyncMs !== null && (
+                  <Badge status="COMPLETED">MEASURED SYNC: {lastSyncMs} ms</Badge>
+                )}
               </div>
-              <p className="text-xs text-slate-400">{twin.project.name} • Click any GLB asset node to inspect live fusion state & freshness</p>
+              <p className="text-xs text-slate-400">{twin.project.name} • Click any GLB asset node or inject a live event to verify real-time WebSocket twin sync</p>
+            </div>
+
+            {/* 1-Click Live WebSocket Sync Demo Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="danger" disabled={injecting} onClick={() => triggerLiveSyncDemo("DEV-EXC-01", "CT-EXC-01", true)}>
+                <Zap className="h-3.5 w-3.5" /> Trigger Excavator CRITICAL
+              </Button>
+              <Button size="sm" variant="outline" disabled={injecting} onClick={() => triggerLiveSyncDemo("DEV-EXC-01", "CT-EXC-01", false)}>
+                Reset Excavator Normal
+              </Button>
             </div>
           </div>
 
-          <div className="relative h-[68vh] min-h-[520px] overflow-hidden rounded-2xl border border-navy-700 bg-navy-950">
+          {injectMsg && (
+            <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">{injectMsg}</div>
+          )}
+
+          <div className="relative h-[70vh] min-h-[540px] overflow-hidden rounded-2xl border border-navy-700 bg-navy-950">
             <ConstructionTwinScene
               mode="interactive"
               assets={twin.assets}
@@ -102,20 +207,69 @@ export default function ProjectDigitalTwinPage() {
               onSelectAsset={setSelectedCode}
               exploded={exploded}
               isolatedFloor={isolatedFloor}
+              sectionCutY={sectionCut}
               showZones={showZones}
               showMarkers={showMarkers}
               show5gLinks={show5gLinks}
               heatmap={heatmap}
+              timeOfDay={timeOfDay}
               measureMode={measureMode}
               onMeasureResult={setMeasuredM}
               cameraPreset={preset}
+              presetTrigger={presetTrigger}
             />
+
+            {/* Top-Right Asset Search + Live WS Event Feed */}
+            <div className="absolute right-3 top-3 w-64 space-y-2 text-xs">
+              <div className="relative rounded-xl glass-panel p-2">
+                <Search className="absolute left-4 top-4 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                  placeholder="Search asset (CT-FL6, CRANE...)"
+                  className="w-full rounded-lg bg-navy-900/90 pl-8 pr-2 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                />
+                {filteredAssets.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    {filteredAssets.map((a: any) => (
+                      <button
+                        key={a.id}
+                        onClick={() => { setSelectedCode(a.asset_code); setSearchQ(""); }}
+                        className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-navy-800"
+                      >
+                        <span className="font-mono text-cyan-300">{a.asset_code}</span>
+                        <Badge status={a.status}>{a.status}</Badge>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {feed.length > 0 && (
+                <div className="rounded-xl glass-panel p-2.5 space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Live WebSocket Events</div>
+                  {feed.map((f) => (
+                    <div key={f.id} className="rounded bg-navy-900/80 px-2 py-1 text-[10px]">
+                      <div className="flex justify-between text-cyan-300">
+                        <span>{f.type}</span>
+                        <span className="text-slate-500">{f.syncMs !== undefined ? `${f.syncMs}ms` : f.ts}</span>
+                      </div>
+                      <div className="text-slate-300 truncate">{f.detail}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* Bottom Camera Preset Bar */}
             <div className="absolute bottom-3 left-3 hidden md:flex items-center gap-1 rounded-xl glass-panel px-2 py-1.5 text-[10px]">
               <Camera className="h-3.5 w-3.5 text-cyan-400 mx-1" />
               {CAMERA_PRESETS.map((cp) => (
-                <button key={cp.id} onClick={() => setPreset(cp.id)} className={`rounded px-2 py-1 ${preset === cp.id ? "bg-cyan-500 text-navy-950 font-bold" : "text-slate-300 hover:bg-navy-800"}`}>
+                <button
+                  key={cp.id}
+                  onClick={() => { setPreset(cp.id); setPresetTrigger((n) => n + 1); }}
+                  className={`rounded px-2 py-1 ${preset === cp.id ? "bg-cyan-500 text-navy-950 font-bold" : "text-slate-300 hover:bg-navy-800"}`}
+                >
                   {cp.label}
                 </button>
               ))}
@@ -127,6 +281,24 @@ export default function ProjectDigitalTwinPage() {
               <div>
                 <div className="mb-1 flex justify-between text-[11px] text-slate-300"><span>Explode Floors</span><span className="font-mono text-cyan-400">{Math.round(exploded * 100)}%</span></div>
                 <input type="range" min={0} max={1} step={0.05} value={exploded} onChange={(e) => setExploded(parseFloat(e.target.value))} className="w-full accent-cyan-400" />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between text-[11px] text-slate-300">
+                  <span className="inline-flex items-center gap-1"><Scissors className="h-3 w-3 text-amber-400" /> Section Cut</span>
+                  <span className="font-mono text-amber-400">{sectionCut === null ? "OFF" : `${sectionCut} m`}</span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={28}
+                  step={1}
+                  value={sectionCut ?? 28}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    setSectionCut(v >= 28 ? null : v);
+                  }}
+                  className="w-full accent-amber-400"
+                />
               </div>
               <div className="grid grid-cols-4 gap-1">
                 <button onClick={() => setIsolatedFloor(null)} className={`rounded py-1 text-[10px] ${isolatedFloor === null ? "bg-cyan-500 text-navy-950 font-bold" : "bg-navy-800 text-slate-300"}`}>All</button>
@@ -142,6 +314,11 @@ export default function ProjectDigitalTwinPage() {
                 <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3 w-3" /> Measure Distance</Button>
               </div>
               {measureMode && <div className="text-[11px] text-cyan-300">{measuredM !== null ? `${measuredM} m` : "Click 2 points"}</div>}
+              <div className="flex gap-1">
+                <button onClick={() => setTimeOfDay("day")} className={`flex-1 rounded py-1 flex items-center justify-center ${timeOfDay === "day" ? "bg-amber-500/30 text-amber-300" : "bg-navy-800 text-slate-400"}`}><Sun className="h-3.5 w-3.5" /></button>
+                <button onClick={() => setTimeOfDay("dusk")} className={`flex-1 rounded py-1 flex items-center justify-center ${timeOfDay === "dusk" ? "bg-cyan-500/30 text-cyan-300" : "bg-navy-800 text-slate-400"}`}><Sunset className="h-3.5 w-3.5" /></button>
+                <button onClick={() => setTimeOfDay("night")} className={`flex-1 rounded py-1 flex items-center justify-center ${timeOfDay === "night" ? "bg-indigo-500/30 text-indigo-300" : "bg-navy-800 text-slate-400"}`}><Moon className="h-3.5 w-3.5" /></button>
+              </div>
             </div>
 
             {/* Selected Asset Live State Inspector */}

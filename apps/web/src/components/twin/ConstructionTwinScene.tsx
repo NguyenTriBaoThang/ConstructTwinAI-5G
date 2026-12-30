@@ -58,6 +58,8 @@ export interface TwinSceneProps {
   reducedMotion?: boolean;
   scrollProgress?: number; // 0..1 cinematic scrollytelling driver
   cameraPreset?: string | null;
+  presetTrigger?: number;
+  sectionCutY?: number | null; // Horizontal clipping plane height in meters (null = off)
   className?: string;
 }
 
@@ -107,6 +109,7 @@ function GlbModelGroup({
   heatmap = false,
   animateCrane = false,
   reducedMotion = false,
+  clipPlane = null,
   onPointClick,
 }: {
   url: string;
@@ -120,6 +123,7 @@ function GlbModelGroup({
   heatmap?: boolean;
   animateCrane?: boolean;
   reducedMotion?: boolean;
+  clipPlane?: THREE.Plane | null;
   onPointClick?: (p: THREE.Vector3) => void;
 }) {
   const { scene } = useGLTF(url);
@@ -189,8 +193,12 @@ function GlbModelGroup({
         mat.emissive.set("#22D3EE");
         mat.emissiveIntensity = 0.42;
       }
+
+      mat.clippingPlanes = clipPlane ? [clipPlane] : [];
+      mat.clipShadows = Boolean(clipPlane);
+      mat.needsUpdate = true;
     });
-  }, [cloned, assetMap, selectedCode, isolatedFloor, heatmap]);
+  }, [cloned, assetMap, selectedCode, isolatedFloor, heatmap, clipPlane]);
 
   useFrame((state, delta) => {
     if (animateCrane && groupRef.current && !reducedMotion) {
@@ -341,7 +349,7 @@ function HeroCameraRig({ active, reducedMotion, scrollProgress = 0 }: { active: 
   return null;
 }
 
-function PresetCameraController({ presetId }: { presetId?: string | null }) {
+function PresetCameraController({ presetId, presetTrigger }: { presetId?: string | null; presetTrigger?: number }) {
   const { camera, controls } = useThree() as any;
   const activeGoal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
 
@@ -353,7 +361,7 @@ function PresetCameraController({ presetId }: { presetId?: string | null }) {
       pos: new THREE.Vector3(...found.pos),
       target: new THREE.Vector3(...found.target),
     };
-  }, [presetId]);
+  }, [presetId, presetTrigger]);
 
   useFrame((_state, delta) => {
     if (!activeGoal.current) return;
@@ -414,9 +422,15 @@ export function ConstructionTwinScene({
   reducedMotion = false,
   scrollProgress = 0,
   cameraPreset = null,
+  presetTrigger = 0,
+  sectionCutY = null,
   className = "h-full w-full",
 }: TwinSceneProps) {
   const [measurePts, setMeasurePts] = useState<THREE.Vector3[]>([]);
+  const clipPlane = useMemo(
+    () => (typeof sectionCutY === "number" ? new THREE.Plane(new THREE.Vector3(0, -1, 0), sectionCutY) : null),
+    [sectionCutY]
+  );
 
   const assetMap = useMemo(() => {
     const m = new Map<string, TwinAssetInfo>();
@@ -456,7 +470,7 @@ export function ConstructionTwinScene({
           shadows
           dpr={[1, 2]}
           camera={{ position: mode === "hero" ? [56, 28, 54] : [48, 28, 48], fov: 42, near: 0.5, far: 400 }}
-          gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+          gl={{ antialias: true, localClippingEnabled: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
         >
           <color attach="background" args={[skyBg]} />
           <fog attach="fog" args={[skyBg, 95, 225]} />
@@ -486,7 +500,7 @@ export function ConstructionTwinScene({
             <Environment preset={envPreset} />
 
             <GlbModelGroup url="/models/site_environment.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
-            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} heatmap={heatmap} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} heatmap={heatmap} clipPlane={clipPlane} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/tower_crane_tc6015.glb" position={[-16.5, 0, -11.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} animateCrane reducedMotion={reducedMotion} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/excavator_pc200.glb" position={[35.5, 0, 7.5]} rotationY={-1.15} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/dump_truck_hd.glb" position={[13.0, 0, 21.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
@@ -531,7 +545,7 @@ export function ConstructionTwinScene({
           ) : (
             <>
               <OrbitControls makeDefault enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.04} minDistance={8} maxDistance={145} />
-              <PresetCameraController presetId={cameraPreset} />
+              <PresetCameraController presetId={cameraPreset} presetTrigger={presetTrigger} />
             </>
           )}
         </Canvas>

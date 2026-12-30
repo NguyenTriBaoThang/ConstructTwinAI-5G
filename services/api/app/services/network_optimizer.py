@@ -548,3 +548,186 @@ def get_imt2020_comparison_matrix() -> dict[str, Any]:
             {"tech": "NB-IoT / LoRa", "uplink_ref": "Very Low (kbps)", "latency_ref": "High (seconds)", "mobility": "Low", "density": "Very High", "site_deploy": "Deep concrete penetration", "energy": "Ultra Low (years)", "fallback_role": "mMTC-only telemetry"},
         ],
     }
+
+
+def allocate_5g_slices(
+    total_uplink_mbps: float,
+    cameras: list[dict[str, Any]] | None = None,
+    mmtc_sensor_count: int = 120,
+    active_urllc_alerts: int = 2,
+    urllc_copies: int = 3,
+    mmtc_delta_encoding: bool = True,
+) -> dict[str, Any]:
+    """
+    AI-M6 v3 Multi-Slice IMT-2020 Resource Allocator (Convex KKT Water-Filling):
+      1. Strictly reserves URLLC-class alert channel bandwidth first (redundant copies).
+      2. Reserves delta-encoded mMTC sensor telemetry bandwidth second.
+      3. Solves convex weighted proportional-fairness problem across eMBB cameras:
+            max  sum_i  w_i * ln(1 + r_i)
+            s.t. r_min_i <= r_i <= r_max_i,  sum_i r_i <= C_embb
+         via exact bisection on dual Lagrange multiplier lambda (KKT optimality).
+    """
+    cams = cameras or [
+        {"camera_code": "CAM-CRANE-01", "zone": "Crane Swing Zone", "risk_weight": 0.95, "r_min_kbps": 320, "r_max_kbps": 3600},
+        {"camera_code": "CAM-SCAF-W", "zone": "West Scaffolding", "risk_weight": 0.88, "r_min_kbps": 300, "r_max_kbps": 3200},
+        {"camera_code": "CAM-FL6-01", "zone": "Level 6 Active Deck", "risk_weight": 0.72, "r_min_kbps": 240, "r_max_kbps": 2800},
+        {"camera_code": "CAM-GATE-01", "zone": "South Gate Overview", "risk_weight": 0.40, "r_min_kbps": 180, "r_max_kbps": 2200},
+    ]
+
+    total_kbps = max(100.0, total_uplink_mbps * 1000.0)
+    urllc_kbps = max(24.0, active_urllc_alerts * 24.0 * max(1, urllc_copies))
+    mmtc_raw_kbps = mmtc_sensor_count * 0.45
+    mmtc_kbps = mmtc_raw_kbps * (0.28 if mmtc_delta_encoding else 1.0)
+    embb_budget = max(0.0, total_kbps - urllc_kbps - mmtc_kbps)
+
+    sum_min = sum(float(c.get("r_min_kbps", 200)) for c in cams)
+    sum_max = sum(float(c.get("r_max_kbps", 3000)) for c in cams)
+
+    allocs_kbps: list[float] = []
+    store_and_forward_triggered = False
+
+    if embb_budget >= sum_max:
+        allocs_kbps = [float(c.get("r_max_kbps", 3000)) for c in cams]
+    elif embb_budget <= sum_min:
+        # Link severely starved: allocate proportionally to risk_weight & activate Store-and-Forward
+        store_and_forward_triggered = True
+        w_sum = sum(float(c.get("risk_weight", 0.5)) for c in cams) or 1.0
+        allocs_kbps = [round(embb_budget * (float(c.get("risk_weight", 0.5)) / w_sum), 1) for c in cams]
+    else:
+        # Exact KKT dual bisection: r_i(lam) = clip(w_i / lam - 1, r_min, r_max) in Mbps scale
+        lo, hi = 1e-6, 1e3
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            s = 0.0
+            for c in cams:
+                w = float(c.get("risk_weight", 0.5))
+                rmin = float(c.get("r_min_kbps", 200)) / 1000.0
+                rmax = float(c.get("r_max_kbps", 3000)) / 1000.0
+                ri = min(rmax, max(rmin, (w / mid) - 1.0))
+                s += ri
+            if s * 1000.0 > embb_budget:
+                lo = mid
+            else:
+                hi = mid
+        lam = 0.5 * (lo + hi)
+        for c in cams:
+            w = float(c.get("risk_weight", 0.5))
+            rmin = float(c.get("r_min_kbps", 200)) / 1000.0
+            rmax = float(c.get("r_max_kbps", 3000)) / 1000.0
+            ri = min(rmax, max(rmin, (w / lam) - 1.0))
+            allocs_kbps.append(round(ri * 1000.0, 1))
+
+    camera_plan = []
+    for c, rate in zip(cams, allocs_kbps):
+        res = "1920x1080" if rate >= 2400 else ("1280x720" if rate >= 1100 else ("960x540 (ROI)" if rate >= 500 else "640x360 (ROI)"))
+        fps = 24 if rate >= 2400 else (15 if rate >= 1100 else (10 if rate >= 500 else 5))
+        camera_plan.append({
+            "camera_code": c["camera_code"],
+            "zone": c.get("zone", ""),
+            "risk_weight": float(c.get("risk_weight", 0.5)),
+            "allocated_kbps": round(rate, 1),
+            "resolution": res,
+            "fps": fps,
+            "roi_cropping": rate < 1100,
+        })
+
+    used_embb = sum(allocs_kbps)
+    return {
+        "data_mode": "SIMULATED_OPTIMIZATION",
+        "solver": "Exact KKT Dual Bisection (Risk-Weighted Proportional Fairness)",
+        "total_uplink_mbps": round(total_uplink_mbps, 2),
+        "slices": {
+            "urllc_reserved_kbps": round(urllc_kbps, 1),
+            "mmtc_reserved_kbps": round(mmtc_kbps, 1),
+            "mmtc_delta_saving_pct": round((1.0 - mmtc_kbps / max(0.1, mmtc_raw_kbps)) * 100.0, 1),
+            "embb_budget_kbps": round(embb_budget, 1),
+            "embb_allocated_kbps": round(used_embb, 1),
+            "utilization_pct": round(((urllc_kbps + mmtc_kbps + used_embb) / total_kbps) * 100.0, 1),
+        },
+        "store_and_forward_active": store_and_forward_triggered,
+        "cameras": camera_plan,
+    }
+
+
+def run_statistical_significance_study(
+    n_seeds: int = 20,
+    n_slots: int = 120,
+    scenario: str = "CRANE_HANDOVER_5G_4G",
+) -> dict[str, Any]:
+    """
+    Publication-grade multi-seed evaluation (n=20 paired seeds) reporting:
+      - Mean, Std, 95% Student-t Confidence Interval
+      - Two-sided Wilcoxon signed-rank p-value (scipy.stats.wilcoxon) vs LYAPUNOV_SEMANTIC
+      - Paired Cohen's d effect size
+    Explicitly labeled `data_mode: "SIMULATED"`.
+    """
+    from scipy import stats  # type: ignore
+
+    seeds = [100 + i * 17 for i in range(max(6, min(n_seeds, 40)))]
+    strategies = ["FIXED_BITRATE", "CONVENTIONAL_ABR", "BANDWIDTH_ONLY", "PRIORITY_ONLY", "RISK_AWARE_SEMANTIC", "LYAPUNOV_SEMANTIC"]
+    per_strat: dict[str, dict[str, list[float]]] = {
+        s: {"obj": [], "bw": [], "deliv": [], "aoi": [], "recov": []} for s in strategies
+    }
+
+    for sd in seeds:
+        sim = simulate_link_trace(n_slots=n_slots, seed=sd, scenario=scenario)
+        for row in sim["summary"]:
+            st = row["strategy"]
+            if st in per_strat:
+                per_strat[st]["obj"].append(row["mean_objective"])
+                per_strat[st]["bw"].append(row["mean_bw_saving_pct"])
+                per_strat[st]["deliv"].append(row["mean_critical_delivery_pct"])
+                per_strat[st]["aoi"].append(row["mean_aoi_ms"])
+                per_strat[st]["recov"].append(row["event_recovery_rate_pct"])
+
+    lyap_obj = np.array(per_strat["LYAPUNOV_SEMANTIC"]["obj"], dtype=np.float64)
+    n = len(seeds)
+    t_crit = float(stats.t.ppf(0.975, df=n - 1))
+
+    rows: list[dict[str, Any]] = []
+    for st in strategies:
+        arr = np.array(per_strat[st]["obj"], dtype=np.float64)
+        mean_v = float(np.mean(arr))
+        std_v = float(np.std(arr, ddof=1))
+        ci95 = t_crit * (std_v / math.sqrt(n))
+
+        if st == "LYAPUNOV_SEMANTIC":
+            p_val = None
+            cohen_d = 0.0
+            sig_label = "REFERENCE"
+        else:
+            diff = lyap_obj - arr
+            if float(np.max(np.abs(diff))) < 1e-12:
+                p_val = 1.0
+                cohen_d = 0.0
+            else:
+                _wstat, p_val = stats.wilcoxon(lyap_obj, arr, alternative="two-sided")
+                p_val = float(p_val)
+                d_std = float(np.std(diff, ddof=1))
+                cohen_d = float(np.mean(diff) / d_std) if d_std > 1e-12 else 0.0
+            sig_label = "p < 0.001 (***)" if p_val < 0.001 else ("p < 0.01 (**)" if p_val < 0.01 else ("p < 0.05 (*)" if p_val < 0.05 else "n.s."))
+
+        rows.append({
+            "strategy": st,
+            "n_seeds": n,
+            "obj_mean": round(mean_v, 4),
+            "obj_std": round(std_v, 4),
+            "obj_ci95_half": round(ci95, 4),
+            "bw_save_mean_pct": round(float(np.mean(per_strat[st]["bw"])), 2),
+            "delivery_mean_pct": round(float(np.mean(per_strat[st]["deliv"])), 2),
+            "aoi_mean_ms": round(float(np.mean(per_strat[st]["aoi"])), 1),
+            "recovery_mean_pct": round(float(np.mean(per_strat[st]["recov"])), 2),
+            "wilcoxon_p_vs_lyapunov": round(p_val, 6) if p_val is not None else None,
+            "cohens_d_vs_lyapunov": round(cohen_d, 2),
+            "significance": sig_label,
+        })
+
+    return {
+        "data_mode": "SIMULATED",
+        "scenario": scenario,
+        "n_seeds": n,
+        "n_slots": n_slots,
+        "statistical_test": "Paired two-sided Wilcoxon signed-rank test + 95% Student-t CI (scipy.stats)",
+        "disclaimer": "Reproducible stochastic Gilbert-Elliott simulation across paired seeds; NOT commercial 5G field measurements.",
+        "results": rows,
+    }

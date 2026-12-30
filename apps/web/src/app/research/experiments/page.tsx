@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api";
 export default function ResearchExperimentsPage() {
   const { data: exps = [], isLoading } = useQuery({ queryKey: ["experiments"], queryFn: () => apiFetch<any[]>("/ai/experiments") });
   const v2Mut = useMutation({ mutationFn: () => apiFetch<any>("/ai/experiments/run-aim6-v2?seed=42&n_slots=120", { method: "POST" }) });
+  const sigMut = useMutation({ mutationFn: () => apiFetch<any>("/ai/experiments/significance?n_seeds=20&scenario=CRANE_HANDOVER_5G_4G") });
 
   return (
     <div className="min-h-screen bg-navy-950 text-slate-100 bg-industrial-grid px-5 py-10">
@@ -20,10 +21,42 @@ export default function ResearchExperimentsPage() {
             <h1 className="font-display text-3xl font-bold text-white">Reproducible Experiments — AI-M6 v2 Lyapunov Lab</h1>
             <p className="text-sm text-slate-400">Multi-seed Gilbert-Elliott burst-loss simulations explicitly separated from future commercial 5G field measurements.</p>
           </div>
-          <Button size="sm" onClick={() => v2Mut.mutate()} disabled={v2Mut.isPending}>
-            <Play className="h-4 w-4" /> {v2Mut.isPending ? "Running 5-Seed Ablation..." : "Run Lyapunov v2 + Ablation (SIM)"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => v2Mut.mutate()} disabled={v2Mut.isPending}>
+              <Play className="h-4 w-4" /> {v2Mut.isPending ? "Running 5-Seed Ablation..." : "Run Lyapunov v2 + Ablation (SIM)"}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => sigMut.mutate()} disabled={sigMut.isPending}>
+              {sigMut.isPending ? "Running 20 Seeds..." : "20-Seed Wilcoxon p-Test (SIM)"}
+            </Button>
+          </div>
         </div>
+
+        {sigMut.data && (
+          <Card className="mb-6 overflow-x-auto border-emerald-500/35">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-white">20-Seed Paired Wilcoxon Signed-Rank Significance ({sigMut.data.scenario})</h2>
+              <Badge status="SIMULATED">SIMULATED • scipy.stats</Badge>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-navy-700 text-[11px] uppercase text-slate-400">
+                <tr><th className="py-2 pr-3">Strategy</th><th className="py-2 pr-3">Objective (95% CI)</th><th className="py-2 pr-3">BW Save</th><th className="py-2 pr-3">Mean AoI</th><th className="py-2 pr-3">Wilcoxon p</th><th className="py-2 pr-3">Cohen&apos;s d</th><th className="py-2">Sig.</th></tr>
+              </thead>
+              <tbody className="divide-y divide-navy-700/60">
+                {sigMut.data.results.map((r: any) => (
+                  <tr key={r.strategy} className={r.strategy === "LYAPUNOV_SEMANTIC" ? "bg-emerald-500/10" : ""}>
+                    <td className="py-2 pr-3 font-mono text-cyan-300">{r.strategy}</td>
+                    <td className="py-2 pr-3 font-mono text-white">{r.obj_mean.toFixed(4)} ± {r.obj_ci95_half.toFixed(4)}</td>
+                    <td className="py-2 pr-3 font-mono">{r.bw_save_mean_pct}%</td>
+                    <td className="py-2 pr-3 font-mono">{r.aoi_mean_ms} ms</td>
+                    <td className="py-2 pr-3 font-mono">{r.wilcoxon_p_vs_lyapunov ?? "—"}</td>
+                    <td className="py-2 pr-3 font-mono">{r.cohens_d_vs_lyapunov}</td>
+                    <td className="py-2 font-mono text-amber-300">{r.significance}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
 
         {v2Mut.data && (
           <div className="mb-8 space-y-5">
