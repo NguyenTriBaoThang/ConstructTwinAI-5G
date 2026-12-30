@@ -2,7 +2,7 @@
 
 import React, { Component, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Environment, Grid, Line, OrbitControls, useGLTF } from "@react-three/drei";
+import { ContactShadows, Environment, Grid, Lightformer, Line, OrbitControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { STATUS_COLORS } from "@/lib/utils";
 
@@ -666,7 +666,6 @@ export function ConstructionTwinScene({
   const skyBg = timeOfDay === "day" ? "#1e3a5f" : timeOfDay === "night" ? "#03060d" : "#07101f";
   const sunInt = timeOfDay === "day" ? 2.6 : timeOfDay === "night" ? 0.55 : 1.85;
   const sunColor = timeOfDay === "day" ? "#fff5e0" : timeOfDay === "night" ? "#8ab4f8" : "#ffd2a6";
-  const envPreset = timeOfDay === "day" ? "city" : timeOfDay === "night" ? "night" : "sunset";
 
   return (
     <CanvasErrorBoundary>
@@ -695,9 +694,15 @@ export function ConstructionTwinScene({
           />
           <directionalLight position={[-42, 24, -36]} intensity={0.7} color="#06b6d4" />
 
-          <Suspense fallback={null}>
-            <Environment preset={envPreset} />
+          {/* 100% Offline Procedural HDRI Lightformers — zero CDN suspense blocking local GLBs! */}
+          <Environment resolution={256} frames={1}>
+            <Lightformer form="ring" intensity={timeOfDay === "night" ? 0.8 : 2.2} color={timeOfDay === "day" ? "#e0f2fe" : "#38bdf8"} scale={30} position={[0, 28, 0]} rotation={[Math.PI / 2, 0, 0]} />
+            <Lightformer form="rect" intensity={timeOfDay === "night" ? 0.5 : 2.4} color={sunColor} scale={[40, 18, 1]} position={[35, 22, 30]} target={[0, 8, 0]} />
+            <Lightformer form="rect" intensity={1.3} color="#06b6d4" scale={[36, 14, 1]} position={[-35, 14, -26]} target={[0, 8, 0]} />
+            <Lightformer form="rect" intensity={0.9} color="#f59e0b" scale={[24, 10, 1]} position={[22, 8, -32]} target={[0, 6, 0]} />
+          </Environment>
 
+          <Suspense fallback={null}>
             <GlbModelGroup url="/models/site_environment.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} timelineMonth={timelineMonth} heatmap={heatmap} clipPlane={clipPlane} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/tower_crane_tc6015.glb" position={[-16.5, 0, -11.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} animateCrane reducedMotion={reducedMotion} onPointClick={handlePointClick} />

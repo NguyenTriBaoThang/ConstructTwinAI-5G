@@ -13,6 +13,7 @@
 - **Fixed Invisible Landing Hero Overlay (`apps/web/src/app/page.tsx`):** Positioned `<ConstructionTwinScene>` with `className="absolute inset-0 h-full w-full"` inside the sticky hero container so the heroic H1 headline, CTA buttons, and all 4 scrollytelling chapter overlays render visibly above the 3D scene instead of being pushed below `overflow-hidden`.
 - **Fixed Floating Chapter Rail Overlapping Content Sections (`apps/web/src/app/page.tsx`):** Scoped the right-side chapter rail (`absolute` inside sticky hero instead of `fixed`) so it scrolls cleanly out of view below the 3D journey.
 - **Fixed Oversized Foreground 3D Billboard Labels (`ConstructionTwinScene.tsx`):** Compacted `BillboardLabel` scale (`0.92x`) & truncation so foreground marker badges never collide with the right Asset Inspector card.
+- **Fixed External CDN HDRI Blocking Local 3D GLB Models on Cold/Offline Load (`ConstructionTwinScene.tsx`):** Replaced `<Environment preset=...>` (which suspended the shared `<Suspense>` boundary waiting on an external HDRI CDN) with 100% offline procedural `<Environment resolution={256} frames={1}><Lightformer ... /></Environment>`, ensuring the 6 PBR GLB construction assets render immediately on first load even completely offline.
 - **Cleaned Raw Markdown Backticks in JSX Prose (`page.tsx`, `network/page.tsx`).**
 
 ## [1.4.0-real] — 2026-12-30
