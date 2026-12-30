@@ -2,7 +2,7 @@
 
 import React, { Component, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Environment, Grid, Html, Line, OrbitControls, useGLTF } from "@react-three/drei";
+import { ContactShadows, Environment, Grid, Line, OrbitControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { STATUS_COLORS } from "@/lib/utils";
 
@@ -23,6 +23,16 @@ export interface TwinMarker {
   status?: string;
 }
 
+export interface RfHeatmapCell {
+  x: number;
+  z: number;
+  sinr_db: number;
+  ul_mbps: number;
+  cqi: number;
+  nlos: boolean;
+  quality: "EXCELLENT" | "GOOD" | "DEGRADED" | "SHADOW_FALLBACK" | string;
+}
+
 export interface CameraPreset {
   id: string;
   label: string;
@@ -39,6 +49,15 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   { id: "office", label: "Site Office", pos: [-22, 12, 12], target: [-38, 3, -5] },
 ];
 
+export const TIMELINE_PHASES: { month: number; label: string; desc: string }[] = [
+  { month: 1, label: "M1 • Foundation & Core", desc: "Raft foundation + central RC shear core rise" },
+  { month: 2, label: "M2 • Levels 1–2", desc: "Lobby & Level 2 office floor plate poured" },
+  { month: 3, label: "M3 • Level 3 & Glazing", desc: "Level 3 structural slab & initial curtain wall" },
+  { month: 4, label: "M4 • Level 4 & Scaffold", desc: "Level 4 facade + West scaffolding corridor" },
+  { month: 5, label: "M5 • Level 5 Slab", desc: "Level 5 slab & MEP risers installed" },
+  { month: 6, label: "M6 • Level 6 & 5G CPE", desc: "Active Level 6 deck pour + Rooftop 5G CPE Mast" },
+];
+
 export interface TwinSceneProps {
   mode?: "hero" | "interactive";
   assets?: TwinAssetInfo[];
@@ -47,9 +66,13 @@ export interface TwinSceneProps {
   onSelectAsset?: (assetCode: string) => void;
   exploded?: number; // 0..1
   isolatedFloor?: number | null; // 1..6 or null
+  timelineMonth?: number; // 1..6 (4D construction schedule phase)
   showZones?: boolean;
   showMarkers?: boolean;
   show5gLinks?: boolean;
+  showRfHeatmap?: boolean;
+  rfCells?: RfHeatmapCell[];
+  rfElevation?: number;
   heatmap?: boolean;
   timeOfDay?: "day" | "dusk" | "night";
   measureMode?: boolean;
@@ -97,6 +120,104 @@ function resolveCanonicalCode(node: THREE.Object3D): string | null {
   return null;
 }
 
+/**
+ * Pure WebGL Billboard Label Sprite (zero DOM portals -> completely eliminates React 19
+ * `@react-three/drei` `<Html>` unmount `removeChild` exceptions!).
+ */
+function BillboardLabel({ text, color, position }: { text: string; color: string; position: [number, number, number] }) {
+  const { texture, aspect } = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const font = "600 22px Inter, system-ui, sans-serif";
+    let w = 260;
+    if (ctx) {
+      ctx.font = font;
+      w = Math.min(540, Math.max(150, Math.ceil(ctx.measureText(text).width) + 52));
+    }
+    const h = 44;
+    canvas.width = w;
+    canvas.height = h;
+    if (ctx) {
+      // Rounded dark glass badge
+      ctx.fillStyle = "rgba(7, 16, 31, 0.92)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(2, 2, w - 4, h - 4, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Status dot
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(20, h / 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label text
+      ctx.font = font;
+      ctx.fillStyle = "#F1F5F9";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 34, h / 2 + 1);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return { texture: tex, aspect: w / h };
+  }, [text, color]);
+
+  useEffect(() => {
+    return () => {
+      texture.dispose();
+    };
+  }, [texture]);
+
+  return (
+    <sprite position={position} scale={[aspect * 1.45, 1.45, 1]}>
+      <spriteMaterial map={texture} transparent depthTest={false} />
+    </sprite>
+  );
+}
+
+/**
+ * 3D Spatial 3GPP TR 38.901 UMa Vietnam 5G SINR Coverage Overlay
+ * Renders exact physics-computed LOS/NLOS SINR cells directly over Saigon Tech Tower.
+ */
+function RfHeatmapOverlay({ cells, elevation = 1.8 }: { cells: RfHeatmapCell[]; elevation?: number }) {
+  if (!cells.length) return null;
+  const yPlane = Math.max(0.32, elevation * 0.45);
+  return (
+    <group position={[0, yPlane, 0]}>
+      {cells.map((c, idx) => {
+        const col =
+          c.quality === "EXCELLENT"
+            ? "#10B981"
+            : c.quality === "GOOD"
+              ? "#06B6D4"
+              : c.quality === "DEGRADED"
+                ? "#F59E0B"
+                : "#EF4444";
+        return (
+          <mesh key={idx} position={[c.x, 0, c.z]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[4.6, 4.0]} />
+            <meshBasicMaterial color={col} transparent opacity={c.quality === "SHADOW_FALLBACK" ? 0.55 : 0.28} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function getAssetPhaseMonth(code: string | null): number {
+  if (!code) return 1;
+  if (code === "CT-FOUND" || code === "CT-CORE") return 1;
+  if (code === "CT-FL1" || code === "CT-FL2") return 2;
+  if (code === "CT-FL3") return 3;
+  if (code === "CT-FL4" || code === "CT-SCAF-W") return 4;
+  if (code === "CT-FL5") return 5;
+  if (code === "CT-FL6" || code === "CT-MEP-ROOF") return 6;
+  return 1;
+}
+
 function GlbModelGroup({
   url,
   position = [0, 0, 0],
@@ -106,6 +227,7 @@ function GlbModelGroup({
   onSelect,
   exploded = 0,
   isolatedFloor = null,
+  timelineMonth = 6,
   heatmap = false,
   animateCrane = false,
   reducedMotion = false,
@@ -120,6 +242,7 @@ function GlbModelGroup({
   onSelect?: (code: string) => void;
   exploded?: number;
   isolatedFloor?: number | null;
+  timelineMonth?: number;
   heatmap?: boolean;
   animateCrane?: boolean;
   reducedMotion?: boolean;
@@ -153,6 +276,7 @@ function GlbModelGroup({
   }, [cloned]);
 
   useEffect(() => {
+    const isTower = url.includes("construction_site_tower");
     cloned.traverse((obj) => {
       if (!(obj as THREE.Mesh).isMesh) return;
       const mesh = obj as THREE.Mesh;
@@ -162,6 +286,14 @@ function GlbModelGroup({
 
       const code = resolveCanonicalCode(mesh);
       const info = code ? assetMap.get(code) : undefined;
+
+      // 4D Construction Schedule Timeline Visibility
+      if (isTower) {
+        const phaseMonth = getAssetPhaseMonth(code);
+        mesh.visible = phaseMonth <= timelineMonth;
+      } else {
+        mesh.visible = true;
+      }
 
       mat.emissive.copy(orig.emissive);
       mat.emissiveIntensity = orig.emissiveIntensity;
@@ -198,7 +330,7 @@ function GlbModelGroup({
       mat.clipShadows = Boolean(clipPlane);
       mat.needsUpdate = true;
     });
-  }, [cloned, assetMap, selectedCode, isolatedFloor, heatmap, clipPlane]);
+  }, [cloned, url, assetMap, selectedCode, isolatedFloor, timelineMonth, heatmap, clipPlane]);
 
   useFrame((state, delta) => {
     if (animateCrane && groupRef.current && !reducedMotion) {
@@ -239,7 +371,6 @@ function GlbModelGroup({
 
 /**
  * Animated IMT-2020 5G Packet Flow Arcs (topology visualization — NOT live RF ray tracing)
- * eMBB (Cyan), URLLC-class priority alert lane (Amber/Red), mMTC sensor lane (Emerald)
  */
 function FiveGPacketFlowArcs({ reducedMotion }: { reducedMotion: boolean }) {
   const mast = useMemo(() => new THREE.Vector3(2.2, 27.2, 1.8), []);
@@ -292,7 +423,6 @@ function FiveGPacketFlowArcs({ reducedMotion }: { reducedMotion: boolean }) {
 
   return (
     <group>
-      {/* Pulsing beacon ring atop Rooftop 5G CPE Mast */}
       <mesh ref={ringRef} position={[mast.x, mast.y, mast.z]} rotation={[Math.PI / 2, 0, 0]}>
         <ringGeometry args={[1.1, 1.45, 32]} />
         <meshBasicMaterial color="#06B6D4" transparent opacity={0.5} side={THREE.DoubleSide} />
@@ -327,11 +457,6 @@ function HeroCameraRig({ active, reducedMotion, scrollProgress = 0 }: { active: 
     }
     const p = THREE.MathUtils.clamp(scrollProgress, 0, 1);
     const ambient = state.clock.elapsedTime * 0.08;
-    // Keyframed cinematic flight across 4 story beats:
-    // 0.00 -> Wide heroic orbit
-    // 0.33 -> Elevated structural angle (pairs with auto exploded floors!)
-    // 0.66 -> Low dramatic safety inspection swoop near crane & scaffold
-    // 1.00 -> High 5G nerve-center overview seeing packet flow arcs
     const angle = ambient + p * Math.PI * 1.45;
     const radius = 58 - Math.sin(p * Math.PI) * 14;
     const height = 24 + Math.sin(p * Math.PI * 1.5) * 16 + p * 12;
@@ -411,9 +536,13 @@ export function ConstructionTwinScene({
   onSelectAsset,
   exploded = 0,
   isolatedFloor = null,
+  timelineMonth = 6,
   showZones = false,
   showMarkers = true,
   show5gLinks = true,
+  showRfHeatmap = false,
+  rfCells = [],
+  rfElevation = 1.8,
   heatmap = false,
   timeOfDay = "dusk",
   measureMode = false,
@@ -490,17 +619,11 @@ export function ConstructionTwinScene({
           />
           <directionalLight position={[-42, 24, -36]} intensity={0.7} color="#06b6d4" />
 
-          <Suspense fallback={
-            <Html center>
-              <div className="rounded-lg border border-cyan-500/40 bg-navy-900/90 px-4 py-2 text-xs text-cyan-300">
-                Loading PBR GLB Construction Twin...
-              </div>
-            </Html>
-          }>
+          <Suspense fallback={null}>
             <Environment preset={envPreset} />
 
             <GlbModelGroup url="/models/site_environment.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
-            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} heatmap={heatmap} clipPlane={clipPlane} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} timelineMonth={timelineMonth} heatmap={heatmap} clipPlane={clipPlane} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/tower_crane_tc6015.glb" position={[-16.5, 0, -11.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} animateCrane reducedMotion={reducedMotion} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/excavator_pc200.glb" position={[35.5, 0, 7.5]} rotationY={-1.15} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/dump_truck_hd.glb" position={[13.0, 0, 21.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
@@ -516,6 +639,7 @@ export function ConstructionTwinScene({
 
           {showZones && <SafetyZones />}
           {show5gLinks && <FiveGPacketFlowArcs reducedMotion={reducedMotion} />}
+          {showRfHeatmap && rfCells.length > 0 && <RfHeatmapOverlay cells={rfCells} elevation={rfElevation} />}
 
           {showMarkers &&
             markers.map((m) => {
@@ -526,14 +650,7 @@ export function ConstructionTwinScene({
                     <sphereGeometry args={[0.55, 16, 16]} />
                     <meshStandardMaterial color={col} emissive={col} emissiveIntensity={1.6} />
                   </mesh>
-                  {mode === "interactive" && (
-                    <Html distanceFactor={36} position={[0, 1.35, 0]} center>
-                      <div className="whitespace-nowrap rounded border border-slate-700/80 bg-navy-950/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-100 shadow-lg">
-                        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: col }} />
-                        {m.label}
-                      </div>
-                    </Html>
-                  )}
+                  {mode === "interactive" && <BillboardLabel text={m.label} color={col} position={[0, 1.8, 0]} />}
                 </group>
               );
             })}

@@ -4,16 +4,24 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, Search, ShieldAlert, Sun, Sunset, Zap } from "lucide-react";
+import { Calendar, Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, Search, ShieldAlert, Signal, Sun, Sunset, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, EmptyState } from "@/components/ui/Primitives";
 import { apiFetch, getStoredTokens, getWsBase } from "@/lib/api";
-import { CAMERA_PRESETS, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
+import { CAMERA_PRESETS, TIMELINE_PHASES, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
 
 const ConstructionTwinScene = dynamic(
   () => import("@/components/twin/ConstructionTwinScene").then((m) => m.ConstructionTwinScene),
   { ssr: false }
 );
+
+const VN_BANDS = [
+  { key: "VNPT_N78_3750", short: "VNPT n78 (3.75 GHz)" },
+  { key: "MOBIFONE_N78_3850", short: "MobiFone n78 (3.85 GHz)" },
+  { key: "VIETTEL_N41_2550", short: "Viettel n41 (2.55 GHz)" },
+  { key: "VIETTEL_N28_700", short: "Viettel n28 (700 MHz)" },
+  { key: "LTE_B3_1800", short: "4G LTE B3 (1.8 GHz)" },
+];
 
 interface WsFeedItem {
   id: string;
@@ -30,10 +38,13 @@ export default function ProjectDigitalTwinPage() {
   const [searchQ, setSearchQ] = useState("");
   const [exploded, setExploded] = useState(0);
   const [isolatedFloor, setIsolatedFloor] = useState<number | null>(null);
+  const [timelineMonth, setTimelineMonth] = useState(6);
   const [sectionCut, setSectionCut] = useState<number | null>(null);
   const [showZones, setShowZones] = useState(true);
   const [showMarkers, setShowMarkers] = useState(true);
   const [show5gLinks, setShow5gLinks] = useState(true);
+  const [showRfHeatmap, setShowRfHeatmap] = useState(false);
+  const [rfBand, setRfBand] = useState("VNPT_N78_3750");
   const [heatmap, setHeatmap] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [preset, setPreset] = useState<string | null>("overview");
@@ -51,6 +62,12 @@ export default function ProjectDigitalTwinPage() {
     queryKey: ["twin", projectId],
     queryFn: () => apiFetch<any>(`/projects/${projectId}/digital-twin`),
     refetchInterval: 15_000,
+  });
+
+  const { data: rfData } = useQuery({
+    queryKey: ["twin-rf", projectId, rfBand],
+    queryFn: () => apiFetch<any>(`/projects/${projectId}/network/rf-map?band_key=${rfBand}&elevation_m=1.8`),
+    enabled: showRfHeatmap && Boolean(projectId),
   });
 
   // Auto-reconnecting project-scoped WebSocket with REAL round-trip sync latency tracking
@@ -78,7 +95,7 @@ export default function ProjectDigitalTwinPage() {
             if (msg.type === "CONNECTED") return;
             let syncMs: number | undefined;
             if (pendingSentRef.current !== null) {
-              syncMs = Math.round(performance.now() - pendingSentRef.current);
+              syncMs = Math.max(1, Math.round(performance.now() - pendingSentRef.current));
               setLastSyncMs(syncMs);
               pendingSentRef.current = null;
             }
@@ -160,6 +177,7 @@ export default function ProjectDigitalTwinPage() {
   }, [searchQ, twin]);
 
   const selectedAsset = (twin?.assets || []).find((a: any) => a.asset_code === selectedCode);
+  const phaseInfo = TIMELINE_PHASES.find((p) => p.month === timelineMonth) || TIMELINE_PHASES[5];
 
   return (
     <AppShell projectId={projectId}>
@@ -180,10 +198,9 @@ export default function ProjectDigitalTwinPage() {
                   <Badge status="COMPLETED">MEASURED SYNC: {lastSyncMs} ms</Badge>
                 )}
               </div>
-              <p className="text-xs text-slate-400">{twin.project.name} • Click any GLB asset node or inject a live event to verify real-time WebSocket twin sync</p>
+              <p className="text-xs text-slate-400">{twin.project.name} • 4D Timeline, 3GPP 5G RF Coverage & Live WebSocket Asset Fusion</p>
             </div>
 
-            {/* 1-Click Live WebSocket Sync Demo Controls */}
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="danger" disabled={injecting} onClick={() => triggerLiveSyncDemo("DEV-EXC-01", "CT-EXC-01", true)}>
                 <Zap className="h-3.5 w-3.5" /> Trigger Excavator CRITICAL
@@ -198,7 +215,7 @@ export default function ProjectDigitalTwinPage() {
             <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">{injectMsg}</div>
           )}
 
-          <div className="relative h-[70vh] min-h-[540px] overflow-hidden rounded-2xl border border-navy-700 bg-navy-950">
+          <div className="relative h-[72vh] min-h-[560px] overflow-hidden rounded-2xl border border-navy-700 bg-navy-950">
             <ConstructionTwinScene
               mode="interactive"
               assets={twin.assets}
@@ -207,10 +224,13 @@ export default function ProjectDigitalTwinPage() {
               onSelectAsset={setSelectedCode}
               exploded={exploded}
               isolatedFloor={isolatedFloor}
+              timelineMonth={timelineMonth}
               sectionCutY={sectionCut}
               showZones={showZones}
               showMarkers={showMarkers}
               show5gLinks={show5gLinks}
+              showRfHeatmap={showRfHeatmap}
+              rfCells={rfData?.cells || []}
               heatmap={heatmap}
               timeOfDay={timeOfDay}
               measureMode={measureMode}
@@ -276,8 +296,18 @@ export default function ProjectDigitalTwinPage() {
             </div>
 
             {/* Floating Left Controls */}
-            <div className="absolute left-3 top-3 w-56 space-y-2.5 rounded-xl glass-panel p-3 text-xs">
+            <div className="absolute left-3 top-3 w-56 max-h-[calc(100%-4.5rem)] overflow-y-auto space-y-2.5 rounded-xl glass-panel p-3 text-xs">
               <div className="flex items-center gap-1.5 font-display font-semibold text-white"><Layers className="h-3.5 w-3.5 text-cyan-400" /> View Controls</div>
+
+              <div className="rounded-lg border border-emerald-500/25 bg-navy-900/70 p-2">
+                <div className="mb-0.5 flex justify-between text-[11px] text-slate-200">
+                  <span className="inline-flex items-center gap-1"><Calendar className="h-3 w-3 text-emerald-400" /> 4D Phase</span>
+                  <span className="font-mono text-emerald-300">M{timelineMonth}/6</span>
+                </div>
+                <input type="range" min={1} max={6} step={1} value={timelineMonth} onChange={(e) => setTimelineMonth(parseInt(e.target.value, 10))} className="w-full accent-emerald-400" />
+                <div className="text-[10px] text-slate-400 truncate">{phaseInfo.label}</div>
+              </div>
+
               <div>
                 <div className="mb-1 flex justify-between text-[11px] text-slate-300"><span>Explode Floors</span><span className="font-mono text-cyan-400">{Math.round(exploded * 100)}%</span></div>
                 <input type="range" min={0} max={1} step={0.05} value={exploded} onChange={(e) => setExploded(parseFloat(e.target.value))} className="w-full accent-cyan-400" />
@@ -311,8 +341,21 @@ export default function ProjectDigitalTwinPage() {
                 <Button size="sm" variant={show5gLinks ? "primary" : "outline"} onClick={() => setShow5gLinks((v) => !v)}><Radio className="h-3 w-3" /> 5G Arcs</Button>
                 <Button size="sm" variant={showMarkers ? "primary" : "outline"} onClick={() => setShowMarkers((v) => !v)}><Eye className="h-3 w-3" /> Pins</Button>
                 <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Heat</Button>
+                <Button size="sm" className="col-span-2" variant={showRfHeatmap ? "secondary" : "outline"} onClick={() => setShowRfHeatmap((v) => !v)}><Signal className="h-3 w-3" /> 3GPP 5G RF Map</Button>
                 <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3 w-3" /> Measure Distance</Button>
               </div>
+              {showRfHeatmap && (
+                <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2 space-y-1">
+                  <select value={rfBand} onChange={(e) => setRfBand(e.target.value)} className="w-full rounded border border-navy-700 bg-navy-950 px-1.5 py-1 text-[10px] text-white">
+                    {VN_BANDS.map((b) => <option key={b.key} value={b.key}>{b.short}</option>)}
+                  </select>
+                  {rfData?.summary && (
+                    <div className="font-mono text-[10px] text-slate-300">
+                      Mean {rfData.summary.mean_sinr_db} dB • Min {rfData.summary.min_sinr_db} dB
+                    </div>
+                  )}
+                </div>
+              )}
               {measureMode && <div className="text-[11px] text-cyan-300">{measuredM !== null ? `${measuredM} m` : "Click 2 points"}</div>}
               <div className="flex gap-1">
                 <button onClick={() => setTimeOfDay("day")} className={`flex-1 rounded py-1 flex items-center justify-center ${timeOfDay === "day" ? "bg-amber-500/30 text-amber-300" : "bg-navy-800 text-slate-400"}`}><Sun className="h-3.5 w-3.5" /></button>

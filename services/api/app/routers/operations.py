@@ -56,6 +56,7 @@ from app.services.network_optimizer import (
     simulate_link_trace,
 )
 from app.services.report_generator import generate_csv_bytes, generate_pdf_bytes
+from app.services.rf_3gpp_38901 import compute_3gpp_uma_link, generate_site_rf_heatmap
 from app.services.visual_change import compare_site_photos
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["Operations"])
@@ -151,22 +152,25 @@ def verify_progress(task_id: str, payload: TaskProgressUpdate, ctx=Depends(requi
         reported_pct=payload.reported_pct, verification_status="APPROVED", note=payload.note,
     )
     db.add(rec)
+    verified_asset_code: str | None = None
     if task.asset_id:
         asset = db.get(Asset, task.asset_id)
         if asset:
+            verified_asset_code = asset.asset_code
             asset.completion_pct = payload.reported_pct
             fuse_asset_observation(db, asset=asset, status=task.status if task.status != "IN_PROGRESS" else "UNDER_CONSTRUCTION",
                                    source="MANUAL_VERIFIED", confidence=1.0, quality_flag="VERIFIED",
                                    payload={"actual_pct": payload.reported_pct, "verified_by": user.email}, event_type="PROGRESS_VERIFIED")
-            ws_manager.broadcast_sync(proj.id, {
-                "type": "PROGRESS_VERIFIED",
-                "asset_code": asset.asset_code,
-                "actual_pct": payload.reported_pct,
-                "status": task.status,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
     record_audit(db, "PROGRESS_VERIFIED", "task", task.id, user.id, proj.organization_id, proj.id, details={"actual_pct": payload.reported_pct})
     db.commit()
+    if verified_asset_code:
+        ws_manager.broadcast_sync(proj.id, {
+            "type": "PROGRESS_VERIFIED",
+            "asset_code": verified_asset_code,
+            "actual_pct": payload.reported_pct,
+            "status": task.status,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
     return {"task_id": task.id, "actual_pct": task.actual_pct, "status": task.status}
 
 
@@ -210,6 +214,7 @@ def create_safety_incident(payload: SafetyIncidentCreate, ctx=Depends(require_pr
         status="OPEN",
     ))
     record_audit(db, "SAFETY_INCIDENT_CREATED", "safety_incident", inc.id, user.id, proj.organization_id, proj.id)
+    db.commit()
     ws_manager.broadcast_sync(proj.id, {
         "type": "SAFETY_INCIDENT_CREATED",
         "incident_id": inc.id,
@@ -217,7 +222,6 @@ def create_safety_incident(payload: SafetyIncidentCreate, ctx=Depends(require_pr
         "severity": inc.severity,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     })
-    db.commit()
     return {"id": inc.id, "status": inc.status}
 
 
@@ -233,13 +237,13 @@ def review_safety_incident(incident_id: str, payload: SafetyReviewRequest, ctx=D
     if payload.status in ("RESOLVED", "FALSE_POSITIVE"):
         inc.resolved_at = datetime.now(timezone.utc)
     record_audit(db, "SAFETY_INCIDENT_REVIEWED", "safety_incident", inc.id, user.id, proj.organization_id, proj.id, details={"new_status": payload.status})
+    db.commit()
     ws_manager.broadcast_sync(proj.id, {
         "type": "SAFETY_INCIDENT_REVIEWED",
         "incident_id": inc.id,
         "status": inc.status,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     })
-    db.commit()
     return {"id": inc.id, "status": inc.status, "resolved_at": inc.resolved_at.isoformat() if inc.resolved_at else None}
 
 
@@ -367,6 +371,7 @@ def ingest_telemetry(payload: TelemetryIngestRequest, ctx=Depends(require_projec
 
     fused_status = "NORMAL"
     applied = False
+    ws_event_payload: dict | None = None
     if dev.asset_id:
         asset = db.get(Asset, dev.asset_id)
         if asset:
@@ -383,14 +388,16 @@ def ingest_telemetry(payload: TelemetryIngestRequest, ctx=Depends(require_projec
                 observed_at=now, sequence_num=payload.sequence_num,
                 idempotency_key=payload.idempotency_key, event_type="TELEMETRY_UPDATE",
             )
-            ws_manager.broadcast_sync(proj.id, {
+            ws_event_payload = {
                 "type": "ASSET_STATE_UPDATED",
                 "asset_code": asset.asset_code,
                 "status": st.status,
                 "source": payload.data_source,
                 "timestamp": now.isoformat(),
-            })
+            }
     db.commit()
+    if ws_event_payload is not None:
+        ws_manager.broadcast_sync(proj.id, ws_event_payload)
     return {"id": rec.id, "device_code": dev.device_code, "fused_status": fused_status, "applied": applied}
 
 
@@ -765,6 +772,30 @@ def get_network_significance(
     ctx=Depends(require_project_permission("network:read")),
 ):
     return run_statistical_significance_study(n_seeds=n_seeds, n_slots=120, scenario=scenario)
+
+
+@router.get("/network/rf-map")
+def get_network_rf_map(
+    band_key: str = "VNPT_N78_3750",
+    elevation_m: float = 1.8,
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return generate_site_rf_heatmap(band_key=band_key, elevation_m=min(max(elevation_m, 1.5), 25.0))
+
+
+@router.get("/network/rf-point")
+def get_network_rf_point(
+    x: float,
+    y: float = 1.8,
+    z: float = 0.0,
+    band_key: str = "VNPT_N78_3750",
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return {
+        "data_mode": "3GPP_SIMULATED",
+        "point": [x, y, z],
+        **compute_3gpp_uma_link((x, y, z), band_key=band_key),
+    }
 
 
 @router.get("/reports/{report_id}/download")

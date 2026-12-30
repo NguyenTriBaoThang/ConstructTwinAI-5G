@@ -69,8 +69,9 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
         assert r_cv.status_code == 200, r_cv.text
         body = r_cv.json()
         assert body["data_source"] == "REAL_CV"
-        assert "opencv-hog" in body["backend"] or "ultralytics" in body["backend"]
+        assert any(k in body["backend"] for k in ("onnxruntime:", "opencv-hog", "ultralytics"))
         assert body["inference_ms"] > 0.0
+        assert body["face_recognition_enabled"] if "face_recognition_enabled" in body else ("disabled" in body["privacy_notice"].lower())
 
         # 4. Real network echo probe + MEASURED persistence feeding LYAPUNOV_SEMANTIC
         p_ping = client.get(f"/api/v1/projects/{pid}/network/probe-ping?size_kb=64", headers=h)
@@ -159,3 +160,16 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
             ws_ev = ws.receive_json()
             assert ws_ev["type"] == "ASSET_STATE_UPDATED"
             assert ws_ev["asset_code"] == "CT-CRANE-01"
+
+        # 10. 3GPP TR 38.901 Vietnam 5G RF Engine (private + public endpoints)
+        r_rf = client.get(f"/api/v1/projects/{pid}/network/rf-map?band_key=VNPT_N78_3750&elevation_m=1.8", headers=h)
+        assert r_rf.status_code == 200, r_rf.text
+        rf_j = r_rf.json()
+        assert rf_j["data_mode"] == "3GPP_SIMULATED"
+        assert len(rf_j["cells"]) == 19 * 15
+        assert rf_j["summary"]["max_sinr_db"] <= 30.05
+        by_band = {b["band_key"]: b for b in rf_j["vietnam_band_comparison"]}
+        assert by_band["VIETTEL_N28_700"]["floor2_deep_sinr_db"] > by_band["VNPT_N78_3750"]["floor2_deep_sinr_db"]
+
+        r_rf_pub = client.get("/api/v1/ai/rf-map?band_key=VIETTEL_N41_2550&elevation_m=6.0")
+        assert r_rf_pub.status_code == 200 and r_rf_pub.json()["band_key"] == "VIETTEL_N41_2550"

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { Activity, Gauge, Radio, Sliders, Zap } from "lucide-react";
+import { Activity, Gauge, Radio, Signal, Sliders, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, PageHeader } from "@/components/ui/Primitives";
 import { apiFetch, getApiBase, getStoredTokens } from "@/lib/api";
@@ -23,6 +23,8 @@ export default function ProjectNetworkPage() {
   const [probeResult, setProbeResult] = useState<any>(null);
   const [sliceMbps, setSliceMbps] = useState(4.5);
   const [mmtcNodes, setMmtcNodes] = useState(120);
+  const [rfBand, setRfBand] = useState("VNPT_N78_3750");
+  const [rfElev, setRfElev] = useState(1.8);
 
   const { data: measurements = [] } = useQuery({ queryKey: ["network", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/network`) });
   const { data: imt } = useQuery({ queryKey: ["imt2020", projectId], queryFn: () => apiFetch<any>(`/projects/${projectId}/network/imt2020-matrix`) });
@@ -33,6 +35,10 @@ export default function ProjectNetworkPage() {
   const { data: ablData } = useQuery({
     queryKey: ["ablation", projectId],
     queryFn: () => apiFetch<any>(`/projects/${projectId}/network/ablation`),
+  });
+  const { data: rfMap } = useQuery({
+    queryKey: ["rf-map", projectId, rfBand, rfElev],
+    queryFn: () => apiFetch<any>(`/projects/${projectId}/network/rf-map?band_key=${rfBand}&elevation_m=${rfElev}`),
   });
   const sliceMut = useMutation({
     mutationFn: () =>
@@ -335,6 +341,72 @@ export default function ProjectNetworkPage() {
           )}
         </Card>
       </div>
+
+      {/* 3GPP TR 38.901 Vietnam Commercial 5G RF Propagation Workbench */}
+      {rfMap && (
+        <Card className="mb-6 border-cyan-500/30 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Signal className="h-4 w-4 text-cyan-400" />
+                <h2 className="font-display text-sm font-semibold text-white">3GPP TR 38.901 Vietnam 5G Spectrum Propagation Workbench</h2>
+                <Badge status="SIMULATED">3GPP_SIMULATED</Badge>
+              </div>
+              <p className="text-[11px] text-slate-400">{rfMap.standard} • Ray-box RC shear-core blockage (`CT-CORE`) & floor-slab attenuation</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <select value={rfBand} onChange={(e) => setRfBand(e.target.value)} className="rounded-lg border border-navy-700 bg-navy-900 px-2.5 py-1.5 text-xs">
+                <option value="VNPT_N78_3750">VNPT VinaPhone n78 (3700–3800 MHz)</option>
+                <option value="MOBIFONE_N78_3850">MobiFone n78 (3800–3900 MHz)</option>
+                <option value="VIETTEL_N41_2550">Viettel n41 (2500–2600 MHz)</option>
+                <option value="VIETTEL_N28_700">Viettel Low-Band n28 (700 MHz)</option>
+                <option value="LTE_B3_1800">4G LTE Reference B3 (1800 MHz)</option>
+              </select>
+              <label className="flex items-center gap-2">
+                <span className="text-slate-400">UE Height:</span>
+                <input type="range" min={1.8} max={22} step={1.0} value={rfElev} onChange={(e) => setRfElev(parseFloat(e.target.value))} className="w-24 accent-cyan-400" />
+                <span className="font-mono text-cyan-300 w-10">{rfElev}m</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="h-56 w-full">
+              <div className="mb-1 text-[11px] text-slate-400">Per-UE Uplink Mbps across Vietnam MIC 2024–2025 Auctioned Bands (Crane LOS vs Deep Floor-2 NLOS)</div>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={rfMap.vietnam_band_comparison}>
+                  <XAxis dataKey="band" stroke="#94a3b8" fontSize={9} />
+                  <YAxis stroke="#94a3b8" fontSize={10} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b1324", borderColor: "#192844", color: "#fff", fontSize: 11 }} />
+                  <Legend />
+                  <Bar dataKey="crane_los_ul_mbps" name="Crane LOS Mbps" fill="#06B6D4" />
+                  <Bar dataKey="floor2_deep_ul_mbps" name="Floor-2 Deep NLOS Mbps" fill="#F59E0B" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px]">
+                <thead className="border-b border-navy-700 text-slate-400 uppercase">
+                  <tr><th className="py-1.5 pr-2">Site Asset</th><th className="py-1.5 pr-2">Path</th><th className="py-1.5 pr-2">SINR</th><th className="py-1.5 pr-2">CQI</th><th className="py-1.5 pr-2">UL Mbps</th><th className="py-1.5">Routing</th></tr>
+                </thead>
+                <tbody className="divide-y divide-navy-700/60">
+                  {rfMap.asset_links.map((al: any) => (
+                    <tr key={al.asset_code}>
+                      <td className="py-1.5 pr-2 font-mono text-cyan-300">{al.asset_code}</td>
+                      <td className="py-1.5 pr-2">{al.nlos ? "NLOS" : "LOS"}</td>
+                      <td className="py-1.5 pr-2 font-mono">{al.sinr_db} dB</td>
+                      <td className="py-1.5 pr-2 font-mono">{al.cqi}/15</td>
+                      <td className="py-1.5 pr-2 font-mono text-emerald-300">{al.ue_uplink_mbps}</td>
+                      <td className="py-1.5"><Badge status={al.quality === "EXCELLENT" || al.quality === "GOOD" ? "COMPLETED" : "WARNING"}>{al.quality}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {ablData?.ablation && imt && (
         <Card className="overflow-x-auto">

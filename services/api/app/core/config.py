@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     APP_ENV: str = "development"
     APP_NAME: str = "ConstructTwinAI-5G"
-    APP_VERSION: str = "1.3.0-real"
+    APP_VERSION: str = "1.4.0-real"
     APP_DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
     LOG_LEVEL: str = "INFO"

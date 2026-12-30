@@ -39,6 +39,7 @@ export default function LandingPage() {
   const [scrollP, setScrollP] = useState(0);
   const [sliceMbps, setSliceMbps] = useState(4.5);
   const [sliceData, setSliceData] = useState<any>(null);
+  const [rfPreview, setRfPreview] = useState<any>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -73,6 +74,15 @@ export default function LandingPage() {
       controller.abort();
     };
   }, [sliceMbps]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${getApiBase()}/ai/rf-map?band_key=VNPT_N78_3750&elevation_m=1.8`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setRfPreview(d); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const jumpToChapter = (targetP: number) => {
     const heroZone = document.getElementById("cinematic-story");
@@ -113,7 +123,7 @@ export default function LandingPage() {
 
   const capabilities = [
     { icon: Zap, title: "Lyapunov AI-M6 v3 + Wilcoxon", desc: locale === "vi" ? "Lyapunov Drift-Plus-Penalty + Age of Information (AoI) vượt toàn bộ 5 baseline trên 20 seed (Wilcoxon p < 0.001) và phục hồi 100% sự kiện khi mất sóng." : "Lyapunov Drift-Plus-Penalty + AoI beats all 5 baselines across 20 seeds (Wilcoxon p < 0.001) with 100% blackout recovery." },
-    { icon: HardHat, title: "Real CV + ByteTrackLite", desc: locale === "vi" ? "Chạy OpenCV 4.14 HOG / ONNX / YOLO11 thật trên webcam & ảnh chụp + ByteTrack 2 giai đoạn giữ dấu công nhân bị che khuất." : "Runs real OpenCV 4.14 HOG / ONNX / YOLO11 on live webcams & photos + 2-stage ByteTrack recovering occluded workers." },
+    { icon: HardHat, title: "ONNX YOLOX-Nano + ByteTrackLite", desc: locale === "vi" ? "Chạy mạng nơ-ron thật ONNX Runtime YOLOX-Nano (~36 ms CPU, Apache-2.0) + nạp nóng SH17/YOLO11 trên webcam & ảnh chụp + ByteTrack giữ dấu công nhân bị che khuất." : "Runs real neural CNN inference via ONNX Runtime YOLOX-Nano (~36 ms CPU, Apache-2.0) + hot-load SH17/YOLO11 on webcams & photos + 2-stage ByteTrack." },
     { icon: Layers, title: "AI-M3 Visual Change & IFC Parser", desc: locale === "vi" ? "So khớp ảnh Trước/Sau bằng ORB + RANSAC Homography xuất heatmap thay đổi kết cấu thật + parser file `.ifc` ISO 10303-21." : "Before/After site photo ORB + RANSAC Homography change heatmap + real ISO 10303-21 `.ifc` STEP parser." },
     { icon: Cpu, title: "IsolationForest + Page-CUSUM", desc: locale === "vi" ? "Phát hiện đồng thời gai bất thường đột ngột và xu hướng trôi mòn ổ trục từ từ kèm p-value thực nghiệm." : "Ensemble multivariate spike + Page-CUSUM incipient wear drift detection with empirical tail p-values." },
     { icon: ShieldCheck, title: "Argon2id + 10-Role RBAC", desc: locale === "vi" ? "Cô lập đa tổ chức (multi-tenant), xoay vòng refresh token có chống replay, tùy chọn TOTP MFA và nhật ký audit bất biến." : "Strict multi-tenant isolation, single-flight rotating JWT refresh with replay revocation, optional TOTP MFA & immutable audit logs." },
@@ -367,6 +377,42 @@ export default function LandingPage() {
               </div>
             )}
           </div>
+
+          {/* Vietnam Commercial 5G Spectrum (MIC 2024-2025) 3GPP TR 38.901 Physics Card */}
+          {rfPreview?.vietnam_band_comparison && (
+            <div className="mt-6 rounded-2xl border border-amber-500/30 bg-navy-850/90 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Radio className="h-4 w-4 text-amber-400" />
+                    <h3 className="font-display text-base font-bold text-white">
+                      {locale === "vi" ? "Mô phỏng truyền sóng 3GPP TR 38.901 trên băng tần 5G Việt Nam (VNPT • MobiFone • Viettel)" : "3GPP TR 38.901 Propagation Across Vietnam Auctioned 5G Bands (MIC 2024–2025)"}
+                    </h3>
+                    <Badge status="SIMULATED">3GPP_SIMULATED</Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {locale === "vi" ? "Chứng minh vật lý suy hao lõi bê tông cốt thép CT-CORE ở C-band n78 (3.75–3.85 GHz) vs xuyên thấu sâu ở n41 (2.55 GHz) & n28 (700 MHz)." : "Demonstrates reinforced-concrete core attenuation on C-band n78 (3.75–3.85 GHz) vs deep slab penetration on Viettel n41 (2.55 GHz) & n28 (700 MHz)."}
+                  </p>
+                </div>
+                <Link href="/demo" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">
+                  {locale === "vi" ? "Xem bản đồ sóng RF 3D →" : "View 3D RF Heatmap →"}
+                </Link>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+                {rfPreview.vietnam_band_comparison.map((b: any) => (
+                  <div key={b.band_key} className="rounded-xl border border-navy-700 bg-navy-900/90 p-3.5">
+                    <div className="font-mono text-[11px] text-amber-400">{b.carrier} • {b.band}</div>
+                    <div className="mt-0.5 text-[11px] text-slate-400">{b.fc_ghz} GHz ({b.bw_mhz} MHz)</div>
+                    <div className="mt-2.5 space-y-1 font-mono text-[11px]">
+                      <div className="flex justify-between"><span className="text-slate-400">Crane LOS:</span><strong className="text-cyan-300">{b.crane_los_ul_mbps} Mbps</strong></div>
+                      <div className="flex justify-between"><span className="text-slate-400">Floor-2 Deep:</span><strong className={b.floor2_deep_sinr_db < 3 ? "text-red-400" : "text-emerald-300"}>{b.floor2_deep_ul_mbps} Mbps</strong></div>
+                      <div className="flex justify-between"><span className="text-slate-400">L2 SINR:</span><span className="text-slate-200">{b.floor2_deep_sinr_db} dB</span></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

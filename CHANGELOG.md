@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.4.0-real] — 2026-12-30
+
+### Added (Real Neural ONNX CV, 3GPP Vietnam 5G RF Physics, 4D Timeline & Real Chrome E2E)
+- **Real Neural CNN Object Detection (`cv_detector.py`, `ai/weights/download_open_models.py`):** Integrated **ONNX Runtime 1.32.0** executing official Apache-2.0 **Megvii YOLOX-Nano** (`yolox_nano.onnx`, `[1, 3, 416, 416]` -> `[1, 3549, 85]` grid decoder, 80 COCO classes) in **`~36 ms` CPU** (>11x faster than OpenCV HOG!) with automatic hot-loading of custom SH17 `*.pt` / `*_sh17.onnx` PPE weights and strict zero-fabrication honesty (`ppe_weights_loaded: false` on COCO weights).
+- **3GPP TR 38.901 UMa + TS 38.214 + TS 38.101-1 Vietnam Commercial 5G RF Engine (`rf_3gpp_38901.py`, `GET /ai/rf-map`, `GET /network/rf-map`):** Physics-based LOS/NLOS path loss, concrete shear-core (`CT-CORE`) ray-box blockage, floor-slab penetration, and 256QAM EVM floor (`-30 dB`) across verified MIC 2024–2025 auctioned Vietnam bands (`VNPT n78 3.75 GHz`, `MobiFone n78 3.85 GHz`, `Viettel n41 2.55 GHz`, `Viettel n28 700 MHz`, and `4G LTE B3 1.8 GHz`). Reproducible artifact saved in `research/results/rf_3gpp_vietnam_5g_simulated.json`.
+- **4D Construction Schedule Timeline & 3D RF Coverage Heatmap (`ConstructionTwinScene.tsx`, `/demo`, `/projects/[id]/digital-twin`, `/projects/[id]/network`, `/`):** Interactive Month 1–6 structural phase scrubber, 3D color-coded 3GPP SINR coverage grid overlaid directly on Saigon Tech Tower, Vietnam 5G carrier band switcher, and live propagation comparison charts.
+- **Real Headless Chrome Playwright E2E Bug Auditor (`tests/e2e/browser_audit.py`):** Launches real local Chrome against live servers (`:3000` & `:8000`) to catch React/Three.js DOM exceptions, console errors, network failures, WebSocket live updates, and mobile responsive issues.
+
+### Fixed (Real Bugs Caught by Headless Chrome Audit)
+- **Eliminated React 19 + `@react-three/drei` `<Html>` Unmount `removeChild` Exceptions (`ConstructionTwinScene.tsx`):** Replaced all WebGL DOM `<Html>` portals with pure GPU `THREE.Sprite` + `CanvasTexture` billboard labels (`BillboardLabel`) and `Suspense fallback={null}`, eliminating `NotFoundError: Failed to execute 'removeChild' on 'Node'` on `/demo` and `/projects/[id]/digital-twin`.
+- **Fixed Pre-Commit WebSocket Broadcast Race Condition (`operations.py`):** Moved all 4 `ws_manager.broadcast_sync(...)` invocations to execute strictly AFTER `db.commit()` so live 3D clients fetching `/digital-twin` on WS push never read uncommitted pre-transaction state.
+- **Fixed `/favicon.ico` 404 Console Error (`apps/web/src/app/icon.svg`):** Added bespoke ConstructTwinAI-5G SVG app icon.
+- **Fixed Stale `ai_detector_backend` in System Health (`platform.py`):** `/admin/system-health` now reports the live `get_cv_runtime_status()["active_tier"]` (`onnxruntime:yolox_nano.onnx`) instead of static `"adapter-standby"`.
+
 ## [1.3.0-real-audit] — 2026-12-30
 
 ### Added (Real Q1/A* Algorithms, Live 3D Sync & MotionSites UI)

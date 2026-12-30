@@ -40,7 +40,23 @@ Source: [`research/results/aim6_v2_ablation_simulated.csv`](../../research/resul
 - **w/o mMTC Delta Encoding:** `0.6477 ± 0.0015` (BW save drops to `76.2%`)
 - **w/o Store-and-Forward:** `0.6500 ± 0.0014` — *honest limitation:* this handover scenario remained above the `0.75 Mbps` blackout cutoff; a dedicated outage-blackout test suite is planned.
 
-## 4. Fallback & Continuity Plan (No Single Point of Failure)
+## 4. Vietnam Commercial 5G Spectrum Propagation (3GPP TR 38.901 UMa + TS 38.214 + TS 38.101-1, `3GPP_SIMULATED`)
+
+Source: [`research/results/rf_3gpp_vietnam_5g_simulated.json`](../../research/results/rf_3gpp_vietnam_5g_simulated.json) & [`services/api/app/services/rf_3gpp_38901.py`](../../services/api/app/services/rf_3gpp_38901.py)
+
+Evaluated over exact Saigon Tech Tower 3D AABB geometry (rooftop gNB at `(2.2, 27.2, 1.8) m`, central RC shear core `CT-CORE`, 6 concrete slabs) with 3GPP TS 38.101-1 256QAM transceiver EVM floor (`-30 dB`):
+
+| Vietnam Band (MIC 2024–2025) | Carrier | $f_c$ / BW | Mean Site SINR (1.8 m) | Core Shadow Min SINR | Mean UE UL | Degraded Zone |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **`n78` (C2 Block)** | VNPT VinaPhone | 3.75 GHz / 100 MHz | 24.41 dB | **-5.84 dB** | 17.40 Mbps | 5.6% |
+| **`n78` (C3 Block)** | MobiFone | 3.85 GHz / 100 MHz | 24.18 dB | **-6.56 dB** | 17.27 Mbps | 5.6% |
+| **`n41` (B1 Block)** | Viettel | 2.55 GHz / 100 MHz | 26.29 dB | +0.51 dB | 18.64 Mbps | 4.2% |
+| **`n28` (B2–B2')** | Viettel Low-Band | 0.75 GHz / 10 MHz FDD | 29.91 dB | +28.51 dB | 7.96 Mbps | 0.0% |
+| **LTE B3 (Baseline)** | Reference 4G | 1.80 GHz / 20 MHz FDD | 28.43 dB | +11.47 dB | 15.61 Mbps | 0.0% |
+
+**Key Engineering Finding (`3GPP_SIMULATED`):** Mid-band C-band 5G (`n78`, 100 MHz) delivers high outdoor eMBB uplink (`~19.9 Mbps/UE` on cranes/gates) but suffers severe deep-shadow attenuation behind reinforced-concrete shear cores and multi-slab interiors (`-5.8` to `-6.6 dB`). Pairing **C-band `n78`/`n41`** outdoors with **low-band `n28`/4G fallback + AI-M6 Lyapunov semantic transmission & Store-and-Forward** eliminates safety blind spots on Vietnamese high-rise construction sites.
+
+## 5. Fallback & Continuity Plan (No Single Point of Failure)
 
 1. Primary: 5G CPE/Router uplink (when available)
 2. Failover 1: 4G LTE outdoor modem

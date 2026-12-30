@@ -3,9 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, ShieldAlert, Sun, Sunset, Upload } from "lucide-react";
-import { CAMERA_PRESETS, type TwinAssetInfo, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
+import { ArrowLeft, Calendar, Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, ShieldAlert, Signal, Sun, Sunset, Upload } from "lucide-react";
+import { CAMERA_PRESETS, TIMELINE_PHASES, type RfHeatmapCell, type TwinAssetInfo, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
 import { Badge, Button } from "@/components/ui/Primitives";
+import { getApiBase } from "@/lib/api";
 
 const ConstructionTwinScene = dynamic(
   () => import("@/components/twin/ConstructionTwinScene").then((m) => m.ConstructionTwinScene),
@@ -38,13 +39,25 @@ const DEMO_MARKERS: TwinMarker[] = [
   { id: "m5", label: "DEV-SCAF-W1", position: [-14.0, 12.0, 2.0], kind: "sensor", status: "ONLINE" },
 ];
 
+const VN_BANDS = [
+  { key: "VNPT_N78_3750", short: "VNPT n78 (3.75 GHz)" },
+  { key: "MOBIFONE_N78_3850", short: "MobiFone n78 (3.85 GHz)" },
+  { key: "VIETTEL_N41_2550", short: "Viettel n41 (2.55 GHz)" },
+  { key: "VIETTEL_N28_700", short: "Viettel n28 (700 MHz)" },
+  { key: "LTE_B3_1800", short: "4G LTE B3 (1.8 GHz)" },
+];
+
 export default function PublicDemoPage() {
   const [selected, setSelected] = useState<string | null>("CT-CRANE-01");
   const [exploded, setExploded] = useState(0);
   const [isolatedFloor, setIsolatedFloor] = useState<number | null>(null);
+  const [timelineMonth, setTimelineMonth] = useState(6);
   const [showZones, setShowZones] = useState(true);
   const [showMarkers, setShowMarkers] = useState(true);
   const [show5gLinks, setShow5gLinks] = useState(true);
+  const [showRfHeatmap, setShowRfHeatmap] = useState(false);
+  const [rfBand, setRfBand] = useState("VNPT_N78_3750");
+  const [rfData, setRfData] = useState<{ cells: RfHeatmapCell[]; summary: any } | null>(null);
   const [heatmap, setHeatmap] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [measureMode, setMeasureMode] = useState(false);
@@ -61,7 +74,20 @@ export default function PublicDemoPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!showRfHeatmap) return;
+    const controller = new AbortController();
+    fetch(`${getApiBase()}/ai/rf-map?band_key=${rfBand}&elevation_m=1.8`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.cells) setRfData({ cells: d.cells, summary: d.summary });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [showRfHeatmap, rfBand]);
+
   const selectedInfo = DEMO_ASSETS.find((a) => a.asset_code === selected);
+  const phaseInfo = TIMELINE_PHASES.find((p) => p.month === timelineMonth) || TIMELINE_PHASES[5];
 
   const handleImportGlb = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -82,9 +108,12 @@ export default function PublicDemoPage() {
         onSelectAsset={setSelected}
         exploded={exploded}
         isolatedFloor={isolatedFloor}
+        timelineMonth={timelineMonth}
         showZones={showZones}
         showMarkers={showMarkers}
         show5gLinks={show5gLinks}
+        showRfHeatmap={showRfHeatmap}
+        rfCells={rfData?.cells || []}
         heatmap={heatmap}
         timeOfDay={timeOfDay}
         measureMode={measureMode}
@@ -102,9 +131,9 @@ export default function PublicDemoPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-display text-sm font-bold text-white">Saigon Tech Tower — Live 3D Twin Demo</span>
-              <Badge status="SIMULATED">SIMULATED DATA</Badge>
+              <Badge status="SIMULATED">SIMULATED + 3GPP RF</Badge>
             </div>
-            <p className="text-[11px] text-slate-400">6 PBR GLB assets • Animated 5G topology arcs (Cyan eMBB • Amber/Red URLLC* • Emerald mMTC)</p>
+            <p className="text-[11px] text-slate-400">6 PBR GLB assets • 4D Timeline • 3GPP TR 38.901 Vietnam 5G Coverage Map</p>
           </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
@@ -129,8 +158,18 @@ export default function PublicDemoPage() {
       </div>
 
       {/* Left Control Panel */}
-      <div className="fixed left-4 top-24 z-20 w-64 space-y-3 rounded-xl glass-panel p-4 text-xs">
+      <div className="fixed left-4 top-24 z-20 w-64 max-h-[calc(100vh-7rem)] overflow-y-auto space-y-3 rounded-xl glass-panel p-4 text-xs">
         <div className="flex items-center gap-2 font-display font-semibold text-white"><Layers className="h-4 w-4 text-cyan-400" /> Twin Controls</div>
+
+        {/* 4D Construction Schedule Scrubber */}
+        <div className="rounded-lg border border-cyan-500/25 bg-navy-900/70 p-2.5">
+          <div className="mb-1 flex justify-between text-slate-200">
+            <span className="inline-flex items-center gap-1 font-medium"><Calendar className="h-3 w-3 text-emerald-400" /> 4D Schedule</span>
+            <span className="font-mono text-emerald-300">M{timelineMonth}/6</span>
+          </div>
+          <input type="range" min={1} max={6} step={1} value={timelineMonth} onChange={(e) => setTimelineMonth(parseInt(e.target.value, 10))} className="w-full accent-emerald-400" />
+          <div className="mt-0.5 text-[10px] text-slate-400">{phaseInfo.label}</div>
+        </div>
 
         <div>
           <div className="mb-1 flex justify-between text-slate-300"><span>Exploded View</span><span className="font-mono text-cyan-400">{Math.round(exploded * 100)}%</span></div>
@@ -156,9 +195,28 @@ export default function PublicDemoPage() {
           <Button size="sm" variant={showZones ? "primary" : "outline"} onClick={() => setShowZones((v) => !v)}><ShieldAlert className="h-3.5 w-3.5" /> Zones</Button>
           <Button size="sm" variant={show5gLinks ? "primary" : "outline"} onClick={() => setShow5gLinks((v) => !v)}><Radio className="h-3.5 w-3.5" /> 5G Arcs</Button>
           <Button size="sm" variant={showMarkers ? "primary" : "outline"} onClick={() => setShowMarkers((v) => !v)}><Eye className="h-3.5 w-3.5" /> Sensors</Button>
-          <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Heatmap</Button>
+          <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Progress</Button>
+          <Button size="sm" className="col-span-2" variant={showRfHeatmap ? "secondary" : "outline"} onClick={() => setShowRfHeatmap((v) => !v)}>
+            <Signal className="h-3.5 w-3.5" /> 3GPP 5G RF Map
+          </Button>
           <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3.5 w-3.5" /> Distance Measure</Button>
         </div>
+
+        {showRfHeatmap && (
+          <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-1.5">
+            <div className="text-[10px] font-semibold text-amber-300">Vietnam 5G Band (3GPP 38.901)</div>
+            <select value={rfBand} onChange={(e) => setRfBand(e.target.value)} className="w-full rounded border border-navy-700 bg-navy-950 px-2 py-1 text-[11px] text-white">
+              {VN_BANDS.map((b) => <option key={b.key} value={b.key}>{b.short}</option>)}
+            </select>
+            {rfData?.summary && (
+              <div className="font-mono text-[10px] text-slate-300 space-y-0.5">
+                <div>Mean SINR: <strong className="text-emerald-300">{rfData.summary.mean_sinr_db} dB</strong></div>
+                <div>Core Shadow Min: <strong className="text-red-300">{rfData.summary.min_sinr_db} dB</strong></div>
+                <div>Mean UL: <strong className="text-cyan-300">{rfData.summary.mean_ue_ul_mbps} Mbps</strong></div>
+              </div>
+            )}
+          </div>
+        )}
 
         {measureMode && (
           <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-2 text-[11px] text-cyan-200">
@@ -189,7 +247,7 @@ export default function PublicDemoPage() {
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-navy-800">
               <div className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${selectedInfo.completion_pct}%` }} />
             </div>
-            <p className="pt-1 text-[10px] text-amber-300/90">Decorative crane motion & 5G arcs illustrate topology; status values are simulated.</p>
+            <p className="pt-1 text-[10px] text-amber-300/90">Decorative crane motion & 5G arcs illustrate topology; RF map uses 3GPP TR 38.901 UMa physics (3GPP_SIMULATED).</p>
           </div>
         </div>
       )}

@@ -31,6 +31,7 @@ from app.models.entities import (
     User,
 )
 from app.schemas.common import AssistantQueryRequest
+from app.services.cv_detector import get_cv_runtime_status
 from app.services.mqtt_bridge import mqtt_bridge
 from app.services.network_optimizer import (
     NetworkState,
@@ -42,6 +43,7 @@ from app.services.network_optimizer import (
     simulate_link_trace,
 )
 from app.services.rag_assistant import answer_query
+from app.services.rf_3gpp_38901 import generate_site_rf_heatmap
 
 router = APIRouter(tags=["Platform & Research"])
 settings = get_settings()
@@ -202,6 +204,11 @@ def get_public_slice_preview(total_uplink_mbps: float = 12.0, mmtc_sensors: int 
     return allocate_5g_slices(total_uplink_mbps=total_uplink_mbps, mmtc_sensor_count=mmtc_sensors)
 
 
+@router.get("/ai/rf-map")
+def get_public_rf_map(band_key: str = "VNPT_N78_3750", elevation_m: float = 1.8):
+    return generate_site_rf_heatmap(band_key=band_key, elevation_m=min(max(elevation_m, 1.5), 25.0))
+
+
 @router.post("/assistant/query")
 def assistant_query(payload: AssistantQueryRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     accessible = user_accessible_project_ids(db, user)
@@ -253,7 +260,7 @@ def admin_system_health(ctx=Depends(require_global_permission("admin:read")), db
         "database_dialect": db.bind.dialect.name if db.bind else "unknown",
         "mqtt_enabled": settings.MQTT_ENABLED,
         "mqtt_connected": mqtt_bridge.connected,
-        "ai_detector_backend": settings.AI_DETECTOR_BACKEND,
+        "ai_detector_backend": get_cv_runtime_status()["active_tier"],
         "face_recognition_enabled": settings.AI_ENABLE_FACE_RECOGNITION,
         "active_ws_connections": ws_manager.active_counts,
         "counts": {

@@ -466,6 +466,8 @@ ai/datasets/*
 !ai/datasets/.gitkeep
 ai/weights/*
 !ai/weights/.gitkeep
+!ai/weights/*.py
+!ai/weights/*.meta.json
 *.pt
 *.pth
 *.onnx

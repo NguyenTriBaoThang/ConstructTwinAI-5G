@@ -100,8 +100,8 @@ def seed_rbac(db: Session) -> dict[str, Role]:
 
 def _upsert_ai_models(db: Session) -> None:
     model_specs = [
-        ("AI-M1", "Real CV Safety Detector (OpenCV 4.14 / ONNX / YOLO11)", "Object Detection", "Hot-load .pt/.onnx + OpenCV HOG CPU fallback + SH17 map", "TESTED", "Apache-2.0 / MIT (verify .pt)",
-         "Executes real pixel-level person localization & polygon intrusion; drops in trained SH17 .pt/.onnx in ai/weights/ for helmet/vest detection. Zero fabricated mAP."),
+        ("AI-M1", "Real Neural CV Safety Detector (ONNX YOLOX-Nano / YOLO11)", "Object Detection", "ONNX Runtime YOLOX-Nano (Apache-2.0) + Hot-load SH17 .pt/.onnx + HOG fallback", "TESTED", "Apache-2.0 / MIT",
+         "Executes real neural CNN inference on live webcam frames & photos (~40–80 ms CPU) + polygon intrusion; drop SH17 *_sh17.onnx or *.pt in ai/weights/ for helmet/vest PPE. Zero fabricated mAP."),
         ("AI-M2", "ByteTrackLite (2-Stage Kalman) & Safety Zones", "Tracking & Spatial Rules", "ByteTrack 2-stage association + TemporalAlertDebouncer", "TESTED", "MIT",
          "Recovers occluded workers behind scaffolding using low-score boxes; debounces single-frame flicker; calibrated homography required for physical meters."),
         ("AI-M3", "Visual Progress & ORB-RANSAC Change Detection", "BIM Weight + CV Diff", "Component-weighted WBS + OpenCV ORB/RANSAC LAB Delta-E", "TESTED", "MIT / Apache-2.0",
@@ -110,8 +110,8 @@ def _upsert_ai_models(db: Session) -> None:
          "Documented research module; independent scale/RMSE verification required before engineering measurement use."),
         ("AI-M5", "Ensemble Equipment Anomaly Detection", "Time-Series Anomaly", "IsolationForest + Robust MAD + Page-CUSUM + Empirical p-val", "TESTED", "BSD-3-Clause / MIT",
          "Detects both sudden spikes and incipient bearing drift; does NOT claim Remaining Useful Life (RUL) without run-to-failure datasets."),
-        ("AI-M6", "Lyapunov Semantic 5G & IMT-2020 KKT Slice Allocator", "5G Network Optimization", "Lyapunov Drift-Plus-Penalty + AoI + KKT Water-Filling", "TESTED", "MIT",
-         "Primary REV WIC 2026 contribution. 20-seed Wilcoxon significance + 5-way ablation + OUTAGE_BLACKOUT 100% recovery (SIMULATED) + real browser MEASURED probe."),
+        ("AI-M6", "Lyapunov 5G + KKT Slicing + 3GPP TR 38.901 Vietnam RF Engine", "5G Network Optimization", "Lyapunov Drift-Plus-Penalty + AoI + KKT Water-Filling + 3GPP TR 38.901 UMa", "TESTED", "MIT",
+         "Primary REV WIC 2026 contribution. 20-seed Wilcoxon (p<0.001) + 5-way ablation + OUTAGE_BLACKOUT 100% recovery + 3GPP TR 38.901 Vietnam n78/n41/n28 RF map (SIMULATED) + real browser MEASURED probe."),
         ("AI-M7", "Digital Twin State Fusion Engine", "State Synchronization", "Idempotency + Sequence + Reliability Fusion + Live WS", "TESTED", "MIT",
          "Thread-safe live WebSocket broadcast, duplicate suppression, out-of-order handling, and 120s staleness flags."),
         ("AI-M8", "Bilingual VI/EN RAG Technical Assistant", "Document Retrieval", "RBAC-scoped TF-IDF cosine retrieval (pgvector upgradeable)", "TESTED", "MIT",
