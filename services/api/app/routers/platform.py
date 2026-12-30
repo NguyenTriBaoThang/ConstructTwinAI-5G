@@ -32,7 +32,13 @@ from app.models.entities import (
 )
 from app.schemas.common import AssistantQueryRequest
 from app.services.mqtt_bridge import mqtt_bridge
-from app.services.network_optimizer import NetworkState, compare_all_strategies
+from app.services.network_optimizer import (
+    NetworkState,
+    compare_all_strategies,
+    get_imt2020_comparison_matrix,
+    run_ablation_study,
+    simulate_link_trace,
+)
 from app.services.rag_assistant import answer_query
 
 router = APIRouter(tags=["Platform & Research"])
@@ -162,9 +168,26 @@ def run_aim6_sweep():
     ]
     return {
         "data_mode": "SIMULATED",
-        "disclaimer": "Deterministic analytical simulation outputs comparing 5 strategies across 4 network profiles.",
+        "disclaimer": "Deterministic analytical simulation outputs comparing 6 strategies (incl. LYAPUNOV_SEMANTIC) across 4 network profiles.",
         "profiles": [{"profile": name, "results": compare_all_strategies(st)} for name, st in profiles],
     }
+
+
+@router.post("/ai/experiments/run-aim6-v2")
+def run_aim6_v2_benchmark(seed: int = 42, n_slots: int = 120):
+    trace = simulate_link_trace(n_slots=min(max(n_slots, 30), 240), seed=seed)
+    ablation = run_ablation_study(seeds=[42, 101, 2026, 777, 999], n_slots=min(max(n_slots, 30), 240))
+    return {
+        "data_mode": "SIMULATED",
+        "trace": trace,
+        "ablation": ablation,
+        "imt2020": get_imt2020_comparison_matrix(),
+    }
+
+
+@router.get("/ai/imt2020")
+def get_public_imt2020_matrix():
+    return get_imt2020_comparison_matrix()
 
 
 @router.post("/assistant/query")

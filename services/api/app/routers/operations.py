@@ -40,7 +40,14 @@ from app.schemas.common import (
 )
 from app.services.anomaly import score_equipment_telemetry
 from app.services.fusion import fuse_asset_observation
-from app.services.network_optimizer import NetworkState, compare_all_strategies, decide_transmission
+from app.services.network_optimizer import (
+    NetworkState,
+    compare_all_strategies,
+    decide_transmission,
+    get_imt2020_comparison_matrix,
+    run_ablation_study,
+    simulate_link_trace,
+)
 from app.services.report_generator import generate_csv_bytes, generate_pdf_bytes
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["Operations"])
@@ -411,7 +418,7 @@ def optimize_transmission(payload: NetworkOptimizeRequest, ctx=Depends(require_p
     return {
         "mode": "SIMULATED_POLICY_DECISION",
         "input": payload.model_dump(),
-        "decision": decide_transmission(state, "RISK_AWARE_SEMANTIC"),
+        "decision": decide_transmission(state, "LYAPUNOV_SEMANTIC"),
     }
 
 
@@ -423,6 +430,29 @@ def compare_transmission_strategies(payload: NetworkOptimizeRequest, ctx=Depends
         "disclaimer": "Analytical simulation outputs for reproducible baseline evaluation — NOT commercial 5G field measurements.",
         "input": payload.model_dump(),
         "results": compare_all_strategies(state),
+    }
+
+
+@router.get("/network/simulate-trace")
+def get_simulated_link_trace(
+    n_slots: int = 120,
+    seed: int = 42,
+    scenario: str = "CRANE_HANDOVER_5G_4G",
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return simulate_link_trace(n_slots=min(max(n_slots, 30), 240), seed=seed, scenario=scenario)
+
+
+@router.get("/network/imt2020-matrix")
+def get_imt2020_matrix(ctx=Depends(require_project_permission("network:read"))):
+    return get_imt2020_comparison_matrix()
+
+
+@router.get("/network/ablation")
+def get_network_ablation(ctx=Depends(require_project_permission("network:read"))):
+    return {
+        "data_mode": "SIMULATED",
+        "ablation": run_ablation_study(seeds=[42, 101, 2026, 777, 999], n_slots=120),
     }
 
 

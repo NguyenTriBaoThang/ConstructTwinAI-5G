@@ -52,10 +52,14 @@ def test_full_operational_workflows():
         t2 = client.post(f"/api/v1/projects/{pid}/telemetry", json=payload, headers=headers)
         assert t2.status_code == 201 and t2.json()["applied"] is False
 
-        # 5. AI-M6 network strategy comparison
+        # 5. AI-M6 v2 network strategy comparison (6 strategies incl. LYAPUNOV_SEMANTIC) + trace + IMT-2020
         cmp = client.post(f"/api/v1/projects/{pid}/network/compare", json={"bandwidth_mbps": 1.2, "rtt_ms": 110.0, "packet_loss_pct": 3.0, "jitter_ms": 20.0, "event_severity": "CRITICAL"}, headers=headers)
         assert cmp.status_code == 200
-        assert len(cmp.json()["results"]) == 5
+        assert len(cmp.json()["results"]) == 6
+        tr = client.get(f"/api/v1/projects/{pid}/network/simulate-trace?n_slots=40&seed=42", headers=headers)
+        assert tr.status_code == 200 and tr.json()["data_mode"] == "SIMULATED"
+        imt = client.get(f"/api/v1/projects/{pid}/network/imt2020-matrix", headers=headers)
+        assert imt.status_code == 200 and len(imt.json()["pillars"]) == 3
 
         # 6. RAG assistant citation grounding + prompt-injection refusal
         rag_ok = client.post("/api/v1/assistant/query", json={"query": "PPE giàn giáo mặt Tây", "locale": "vi"}, headers=headers)

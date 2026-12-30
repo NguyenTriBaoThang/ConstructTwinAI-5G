@@ -23,6 +23,22 @@ export interface TwinMarker {
   status?: string;
 }
 
+export interface CameraPreset {
+  id: string;
+  label: string;
+  pos: [number, number, number];
+  target: [number, number, number];
+}
+
+export const CAMERA_PRESETS: CameraPreset[] = [
+  { id: "overview", label: "Overview", pos: [54, 28, 52], target: [0, 9, 0] },
+  { id: "crane", label: "Tower Crane", pos: [-4, 34, 16], target: [-16, 18, -11] },
+  { id: "excavator", label: "Excavator", pos: [48, 12, 22], target: [35, 2, 7] },
+  { id: "scaffold", label: "West Scaffold", pos: [-28, 16, 16], target: [-13, 10, 0] },
+  { id: "roof5g", label: "5G CPE Mast", pos: [16, 34, 18], target: [2, 25, 2] },
+  { id: "office", label: "Site Office", pos: [-22, 12, 12], target: [-38, 3, -5] },
+];
+
 export interface TwinSceneProps {
   mode?: "hero" | "interactive";
   assets?: TwinAssetInfo[];
@@ -33,12 +49,15 @@ export interface TwinSceneProps {
   isolatedFloor?: number | null; // 1..6 or null
   showZones?: boolean;
   showMarkers?: boolean;
+  show5gLinks?: boolean;
   heatmap?: boolean;
   timeOfDay?: "day" | "dusk" | "night";
   measureMode?: boolean;
   onMeasureResult?: (distMeters: number | null) => void;
   extraGlbUrl?: string | null;
   reducedMotion?: boolean;
+  scrollProgress?: number; // 0..1 cinematic scrollytelling driver
+  cameraPreset?: string | null;
   className?: string;
 }
 
@@ -140,14 +159,12 @@ function GlbModelGroup({
       const code = resolveCanonicalCode(mesh);
       const info = code ? assetMap.get(code) : undefined;
 
-      // Restore base state
       mat.emissive.copy(orig.emissive);
       mat.emissiveIntensity = orig.emissiveIntensity;
       mat.color.copy(orig.color);
       mat.opacity = orig.opacity;
       mat.transparent = orig.transparent;
 
-      // Floor isolation dimming / visibility
       if (isolatedFloor !== null && code && code.startsWith("CT-FL")) {
         const lv = parseInt(code.replace("CT-FL", ""), 10);
         if (!Number.isNaN(lv) && lv !== isolatedFloor) {
@@ -156,20 +173,18 @@ function GlbModelGroup({
         }
       }
 
-      // Heatmap tint by completion percentage
       if (heatmap && info && typeof info.completion_pct === "number" && code?.startsWith("CT-FL")) {
         const pct = info.completion_pct;
         const heat = pct >= 90 ? "#10B981" : pct >= 65 ? "#06B6D4" : pct >= 45 ? "#F59E0B" : "#EF4444";
         mat.color.lerp(new THREE.Color(heat), 0.55);
         mat.emissive.set(heat);
-        mat.emissiveIntensity = 0.16;
+        mat.emissiveIntensity = 0.18;
       } else if (info?.status && ["WARNING", "CRITICAL", "DELAYED"].includes(info.status)) {
         const c = STATUS_COLORS[info.status] || "#F59E0B";
         mat.emissive.set(c);
         mat.emissiveIntensity = info.status === "CRITICAL" ? 0.34 : 0.16;
       }
 
-      // Selected highlight
       if (selectedCode && code === selectedCode) {
         mat.emissive.set("#22D3EE");
         mat.emissiveIntensity = 0.42;
@@ -179,7 +194,6 @@ function GlbModelGroup({
 
   useFrame((state, delta) => {
     if (animateCrane && groupRef.current && !reducedMotion) {
-      // Gentle decorative crane slew oscillation (clearly labeled non-sensor motion)
       groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.16) * 0.28 + 0.42;
     }
     if (url.includes("construction_site_tower")) {
@@ -215,16 +229,143 @@ function GlbModelGroup({
   );
 }
 
-function HeroCameraRig({ active, reducedMotion }: { active: boolean; reducedMotion: boolean }) {
-  const { camera } = useThree();
+/**
+ * Animated IMT-2020 5G Packet Flow Arcs (topology visualization — NOT live RF ray tracing)
+ * eMBB (Cyan), URLLC-class priority alert lane (Amber/Red), mMTC sensor lane (Emerald)
+ */
+function FiveGPacketFlowArcs({ reducedMotion }: { reducedMotion: boolean }) {
+  const mast = useMemo(() => new THREE.Vector3(2.2, 27.2, 1.8), []);
+  const office = useMemo(() => new THREE.Vector3(-34.0, 6.2, -5.0), []);
+
+  const links = useMemo(
+    () => [
+      { id: "eMBB-cam", from: new THREE.Vector3(10.5, 22.8, 6.2), to: mast, color: "#06B6D4", speed: 0.72, arch: 7 },
+      { id: "eMBB-gate", from: new THREE.Vector3(6.0, 7.5, 25.5), to: mast, color: "#06B6D4", speed: 0.62, arch: 14 },
+      { id: "URLLC-crane", from: new THREE.Vector3(-16.5, 34.5, -11.5), to: mast, color: "#F59E0B", speed: 1.15, arch: 9 },
+      { id: "URLLC-exc", from: new THREE.Vector3(35.5, 4.6, 7.5), to: mast, color: "#EF4444", speed: 1.25, arch: 18 },
+      { id: "mMTC-scaf", from: new THREE.Vector3(-14.0, 11.5, 2.0), to: mast, color: "#10B981", speed: 0.42, arch: 10 },
+      { id: "mMTC-elec", from: new THREE.Vector3(17.2, 2.6, -13.5), to: mast, color: "#10B981", speed: 0.48, arch: 13 },
+      { id: "BACKHAUL-5G", from: mast, to: office, color: "#22D3EE", speed: 0.92, arch: 11 },
+    ],
+    [mast, office]
+  );
+
+  const curves = useMemo(
+    () =>
+      links.map((lk) => {
+        const mid = lk.from.clone().lerp(lk.to, 0.5);
+        mid.y += lk.arch;
+        const curve = new THREE.QuadraticBezierCurve3(lk.from, mid, lk.to);
+        return { ...lk, curve, pts: curve.getPoints(32) };
+      }),
+    [links]
+  );
+
+  const packetRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const ringRef = useRef<THREE.Mesh>(null);
+
   useFrame((state) => {
-    if (!active || reducedMotion) return;
-    const t = state.clock.elapsedTime * 0.14;
-    const radius = 58 + Math.sin(t * 0.5) * 8;
-    camera.position.x = Math.cos(t) * radius;
-    camera.position.z = Math.sin(t) * radius + 4;
-    camera.position.y = 26 + Math.sin(t * 0.7) * 5;
-    camera.lookAt(0, 10, 0);
+    const t = state.clock.elapsedTime;
+    if (!reducedMotion) {
+      curves.forEach((c, idx) => {
+        const mesh = packetRefs.current[idx];
+        if (!mesh) return;
+        const u = (t * c.speed + idx * 0.17) % 1;
+        mesh.position.copy(c.curve.getPoint(u));
+      });
+      if (ringRef.current) {
+        const s = 1 + (Math.sin(t * 2.2) * 0.5 + 0.5) * 1.4;
+        ringRef.current.scale.set(s, s, 1);
+        const mat = ringRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = 0.55 - (s - 1) * 0.3;
+      }
+    }
+  });
+
+  return (
+    <group>
+      {/* Pulsing beacon ring atop Rooftop 5G CPE Mast */}
+      <mesh ref={ringRef} position={[mast.x, mast.y, mast.z]} rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1.1, 1.45, 32]} />
+        <meshBasicMaterial color="#06B6D4" transparent opacity={0.5} side={THREE.DoubleSide} />
+      </mesh>
+      {curves.map((c, idx) => (
+        <group key={c.id}>
+          <Line points={c.pts} color={c.color} lineWidth={c.id === "BACKHAUL-5G" ? 2.2 : 1.3} transparent opacity={0.45} dashed dashScale={2} dashSize={0.9} gapSize={0.5} />
+          <mesh ref={(el) => { packetRefs.current[idx] = el; }} position={c.curve.getPoint(0.25)}>
+            <sphereGeometry args={[c.id.startsWith("URLLC") ? 0.42 : 0.34, 12, 12]} />
+            <meshBasicMaterial color={c.color} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Scroll-linked Cinematic Camera Choreography (MotionSites.ai style scrollytelling)
+ */
+function HeroCameraRig({ active, reducedMotion, scrollProgress = 0 }: { active: boolean; reducedMotion: boolean; scrollProgress?: number }) {
+  const { camera } = useThree();
+  const targetVec = useMemo(() => new THREE.Vector3(), []);
+  const lookVec = useMemo(() => new THREE.Vector3(0, 10, 0), []);
+
+  useFrame((state, delta) => {
+    if (!active) return;
+    if (reducedMotion) {
+      camera.position.set(54, 28, 52);
+      camera.lookAt(0, 10, 0);
+      return;
+    }
+    const p = THREE.MathUtils.clamp(scrollProgress, 0, 1);
+    const ambient = state.clock.elapsedTime * 0.08;
+    // Keyframed cinematic flight across 4 story beats:
+    // 0.00 -> Wide heroic orbit
+    // 0.33 -> Elevated structural angle (pairs with auto exploded floors!)
+    // 0.66 -> Low dramatic safety inspection swoop near crane & scaffold
+    // 1.00 -> High 5G nerve-center overview seeing packet flow arcs
+    const angle = ambient + p * Math.PI * 1.45;
+    const radius = 58 - Math.sin(p * Math.PI) * 14;
+    const height = 24 + Math.sin(p * Math.PI * 1.5) * 16 + p * 12;
+
+    targetVec.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius + 4);
+    camera.position.lerp(targetVec, Math.min(1, delta * 3.5));
+
+    lookVec.set(
+      THREE.MathUtils.lerp(0, -4, Math.sin(p * Math.PI)),
+      THREE.MathUtils.lerp(10, 16, p),
+      0
+    );
+    camera.lookAt(lookVec);
+  });
+  return null;
+}
+
+function PresetCameraController({ presetId }: { presetId?: string | null }) {
+  const { camera, controls } = useThree() as any;
+  const activeGoal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+
+  useEffect(() => {
+    if (!presetId) return;
+    const found = CAMERA_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    activeGoal.current = {
+      pos: new THREE.Vector3(...found.pos),
+      target: new THREE.Vector3(...found.target),
+    };
+  }, [presetId]);
+
+  useFrame((_state, delta) => {
+    if (!activeGoal.current) return;
+    const alpha = Math.min(1, delta * 4.5);
+    camera.position.lerp(activeGoal.current.pos, alpha);
+    if (controls?.target) {
+      controls.target.lerp(activeGoal.current.target, alpha);
+      controls.update();
+    }
+    if (camera.position.distanceTo(activeGoal.current.pos) < 0.35) {
+      activeGoal.current = null;
+    }
   });
   return null;
 }
@@ -264,12 +405,15 @@ export function ConstructionTwinScene({
   isolatedFloor = null,
   showZones = false,
   showMarkers = true,
+  show5gLinks = true,
   heatmap = false,
   timeOfDay = "dusk",
   measureMode = false,
   onMeasureResult,
   extraGlbUrl = null,
   reducedMotion = false,
+  scrollProgress = 0,
+  cameraPreset = null,
   className = "h-full w-full",
 }: TwinSceneProps) {
   const [measurePts, setMeasurePts] = useState<THREE.Vector3[]>([]);
@@ -301,7 +445,7 @@ export function ConstructionTwinScene({
   }, [measureMode, onMeasureResult]);
 
   const skyBg = timeOfDay === "day" ? "#1e3a5f" : timeOfDay === "night" ? "#03060d" : "#07101f";
-  const sunInt = timeOfDay === "day" ? 2.6 : timeOfDay === "night" ? 0.55 : 1.75;
+  const sunInt = timeOfDay === "day" ? 2.6 : timeOfDay === "night" ? 0.55 : 1.85;
   const sunColor = timeOfDay === "day" ? "#fff5e0" : timeOfDay === "night" ? "#8ab4f8" : "#ffd2a6";
   const envPreset = timeOfDay === "day" ? "city" : timeOfDay === "night" ? "night" : "sunset";
 
@@ -312,13 +456,13 @@ export function ConstructionTwinScene({
           shadows
           dpr={[1, 2]}
           camera={{ position: mode === "hero" ? [56, 28, 54] : [48, 28, 48], fov: 42, near: 0.5, far: 400 }}
-          gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+          gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
         >
           <color attach="background" args={[skyBg]} />
-          <fog attach="fog" args={[skyBg, 95, 220]} />
+          <fog attach="fog" args={[skyBg, 95, 225]} />
 
           <ambientLight intensity={timeOfDay === "night" ? 0.25 : 0.45} />
-          <hemisphereLight args={[timeOfDay === "day" ? "#bae6fd" : "#38bdf8", "#1e293b", timeOfDay === "night" ? 0.35 : 0.7]} />
+          <hemisphereLight args={[timeOfDay === "day" ? "#bae6fd" : "#38bdf8", "#1e293b", timeOfDay === "night" ? 0.35 : 0.72]} />
           <directionalLight
             position={[45, 65, 38]}
             intensity={sunInt}
@@ -330,7 +474,7 @@ export function ConstructionTwinScene({
             shadow-camera-top={58}
             shadow-camera-bottom={-58}
           />
-          <directionalLight position={[-42, 24, -36]} intensity={0.65} color="#06b6d4" />
+          <directionalLight position={[-42, 24, -36]} intensity={0.7} color="#06b6d4" />
 
           <Suspense fallback={
             <Html center>
@@ -341,76 +485,23 @@ export function ConstructionTwinScene({
           }>
             <Environment preset={envPreset} />
 
-            <GlbModelGroup
-              url="/models/site_environment.glb"
-              assetMap={assetMap}
-              selectedCode={selectedAssetCode}
-              onSelect={onSelectAsset}
-              onPointClick={handlePointClick}
-            />
-            <GlbModelGroup
-              url="/models/construction_site_tower.glb"
-              assetMap={assetMap}
-              selectedCode={selectedAssetCode}
-              onSelect={onSelectAsset}
-              exploded={exploded}
-              isolatedFloor={isolatedFloor}
-              heatmap={heatmap}
-              onPointClick={handlePointClick}
-            />
-            <GlbModelGroup
-              url="/models/tower_crane_tc6015.glb"
-              position={[-16.5, 0, -11.5]}
-              assetMap={assetMap}
-              selectedCode={selectedAssetCode}
-              onSelect={onSelectAsset}
-              animateCrane
-              reducedMotion={reducedMotion}
-              onPointClick={handlePointClick}
-            />
-            <GlbModelGroup
-              url="/models/excavator_pc200.glb"
-              position={[35.5, 0, 7.5]}
-              rotationY={-1.15}
-              assetMap={assetMap}
-              selectedCode={selectedAssetCode}
-              onSelect={onSelectAsset}
-              onPointClick={handlePointClick}
-            />
-            <GlbModelGroup
-              url="/models/dump_truck_hd.glb"
-              position={[13.0, 0, 21.5]}
-              assetMap={assetMap}
-              selectedCode={selectedAssetCode}
-              onSelect={onSelectAsset}
-              onPointClick={handlePointClick}
-            />
-            {/* Instanced PPE workers */}
+            <GlbModelGroup url="/models/site_environment.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} heatmap={heatmap} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/tower_crane_tc6015.glb" position={[-16.5, 0, -11.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} animateCrane reducedMotion={reducedMotion} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/excavator_pc200.glb" position={[35.5, 0, 7.5]} rotationY={-1.15} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/dump_truck_hd.glb" position={[13.0, 0, 21.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/worker_ppe.glb" position={[-13.2, 5.76, 2.2]} rotationY={1.4} assetMap={assetMap} onSelect={onSelectAsset} />
             <GlbModelGroup url="/models/worker_ppe.glb" position={[3.2, 22.0, -2.5]} rotationY={-0.6} assetMap={assetMap} onSelect={onSelectAsset} />
             <GlbModelGroup url="/models/worker_ppe.glb" position={[18.8, 0.12, 18.2]} rotationY={3.0} assetMap={assetMap} onSelect={onSelectAsset} />
 
-            {extraGlbUrl && (
-              <GlbModelGroup url={extraGlbUrl} position={[0, 0, 0]} assetMap={assetMap} />
-            )}
-
-            <ContactShadows position={[0, 0.02, 0]} opacity={0.42} scale={110} blur={1.8} far={45} />
+            {extraGlbUrl && <GlbModelGroup url={extraGlbUrl} position={[0, 0, 0]} assetMap={assetMap} />}
+            <ContactShadows position={[0, 0.02, 0]} opacity={0.44} scale={110} blur={1.8} far={45} />
           </Suspense>
 
-          <Grid
-            position={[0, -0.02, 0]}
-            args={[180, 180]}
-            cellSize={4}
-            cellThickness={0.5}
-            cellColor="#13233d"
-            sectionSize={20}
-            sectionThickness={1}
-            sectionColor="#0e7490"
-            fadeDistance={140}
-            infiniteGrid
-          />
+          <Grid position={[0, -0.02, 0]} args={[180, 180]} cellSize={4} cellThickness={0.5} cellColor="#13233d" sectionSize={20} sectionThickness={1} sectionColor="#0e7490" fadeDistance={140} infiniteGrid />
 
           {showZones && <SafetyZones />}
+          {show5gLinks && <FiveGPacketFlowArcs reducedMotion={reducedMotion} />}
 
           {showMarkers &&
             markers.map((m) => {
@@ -433,14 +524,15 @@ export function ConstructionTwinScene({
               );
             })}
 
-          {measurePts.length === 2 && (
-            <Line points={[measurePts[0], measurePts[1]]} color="#22D3EE" lineWidth={2.5} />
-          )}
+          {measurePts.length === 2 && <Line points={[measurePts[0], measurePts[1]]} color="#22D3EE" lineWidth={2.5} />}
 
           {mode === "hero" ? (
-            <HeroCameraRig active reducedMotion={reducedMotion} />
+            <HeroCameraRig active reducedMotion={reducedMotion} scrollProgress={scrollProgress} />
           ) : (
-            <OrbitControls makeDefault enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.04} minDistance={8} maxDistance={145} />
+            <>
+              <OrbitControls makeDefault enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.04} minDistance={8} maxDistance={145} />
+              <PresetCameraController presetId={cameraPreset} />
+            </>
           )}
         </Canvas>
       </div>

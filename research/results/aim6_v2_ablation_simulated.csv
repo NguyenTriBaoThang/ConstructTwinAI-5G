@@ -1,0 +1,6 @@
+variant,seeds,obj_mean,obj_std,bw_save_mean_pct,delivery_mean_pct,latency_mean_ms,aoi_mean_ms,data_mode
+Full LYAPUNOV_SEMANTIC,5,0.65,0.0014,77.12,99.87,134.5,425.3,SIMULATED
+w/o ROI Cropping,5,0.6242,0.0015,61.58,99.87,134.5,424.8,SIMULATED
+w/o Edge Offloading,5,0.6454,0.0015,77.19,99.87,155.1,445.0,SIMULATED
+w/o Store-and-Forward,5,0.65,0.0014,77.12,99.87,134.5,425.3,SIMULATED
+w/o mMTC Delta Encoding,5,0.6477,0.0015,76.24,99.87,135.5,429.8,SIMULATED

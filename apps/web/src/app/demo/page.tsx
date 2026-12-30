@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Eye, Layers, Ruler, ShieldAlert, Sun, Moon, Sunset, Upload } from "lucide-react";
-import type { TwinAssetInfo, TwinMarker } from "@/components/twin/ConstructionTwinScene";
+import { ArrowLeft, Camera, Eye, Layers, Moon, Radio, Ruler, ShieldAlert, Sun, Sunset, Upload } from "lucide-react";
+import { CAMERA_PRESETS, type TwinAssetInfo, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
 import { Badge, Button } from "@/components/ui/Primitives";
 
 const ConstructionTwinScene = dynamic(
@@ -44,10 +44,12 @@ export default function PublicDemoPage() {
   const [isolatedFloor, setIsolatedFloor] = useState<number | null>(null);
   const [showZones, setShowZones] = useState(true);
   const [showMarkers, setShowMarkers] = useState(true);
+  const [show5gLinks, setShow5gLinks] = useState(true);
   const [heatmap, setHeatmap] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [measureMode, setMeasureMode] = useState(false);
   const [measuredM, setMeasuredM] = useState<number | null>(null);
+  const [preset, setPreset] = useState<string | null>("overview");
   const [extraUrl, setExtraUrl] = useState<string | null>(null);
 
   const selectedInfo = DEMO_ASSETS.find((a) => a.asset_code === selected);
@@ -70,11 +72,13 @@ export default function PublicDemoPage() {
         isolatedFloor={isolatedFloor}
         showZones={showZones}
         showMarkers={showMarkers}
+        show5gLinks={show5gLinks}
         heatmap={heatmap}
         timeOfDay={timeOfDay}
         measureMode={measureMode}
         onMeasureResult={setMeasuredM}
         extraGlbUrl={extraUrl}
+        cameraPreset={preset}
       />
 
       {/* Top HUD Bar */}
@@ -86,7 +90,7 @@ export default function PublicDemoPage() {
               <span className="font-display text-sm font-bold text-white">Saigon Tech Tower — Live 3D Twin Demo</span>
               <Badge status="SIMULATED">SIMULATED DATA</Badge>
             </div>
-            <p className="text-[11px] text-slate-400">6 PBR GLB assets • Click any structure, crane, excavator, or floor to inspect</p>
+            <p className="text-[11px] text-slate-400">6 PBR GLB assets • Animated 5G topology arcs (Cyan eMBB • Amber/Red URLLC* • Emerald mMTC)</p>
           </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
@@ -98,6 +102,16 @@ export default function PublicDemoPage() {
             Open Command Center
           </Link>
         </div>
+      </div>
+
+      {/* Bottom Camera Presets Dock */}
+      <div className="fixed bottom-4 left-1/2 z-20 -translate-x-1/2 hidden md:flex items-center gap-1.5 rounded-xl glass-panel px-2.5 py-2">
+        <Camera className="h-3.5 w-3.5 text-cyan-400 mx-1" />
+        {CAMERA_PRESETS.map((cp) => (
+          <button key={cp.id} onClick={() => setPreset(cp.id)} className={`rounded-lg px-2.5 py-1 text-[11px] transition ${preset === cp.id ? "bg-cyan-500 text-navy-950 font-semibold" : "text-slate-300 hover:bg-navy-800"}`}>
+            {cp.label}
+          </button>
+        ))}
       </div>
 
       {/* Left Control Panel */}
@@ -121,9 +135,10 @@ export default function PublicDemoPage() {
 
         <div className="grid grid-cols-2 gap-1.5">
           <Button size="sm" variant={showZones ? "primary" : "outline"} onClick={() => setShowZones((v) => !v)}><ShieldAlert className="h-3.5 w-3.5" /> Zones</Button>
+          <Button size="sm" variant={show5gLinks ? "primary" : "outline"} onClick={() => setShow5gLinks((v) => !v)}><Radio className="h-3.5 w-3.5" /> 5G Arcs</Button>
           <Button size="sm" variant={showMarkers ? "primary" : "outline"} onClick={() => setShowMarkers((v) => !v)}><Eye className="h-3.5 w-3.5" /> Sensors</Button>
           <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Heatmap</Button>
-          <Button size="sm" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3.5 w-3.5" /> Measure</Button>
+          <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3.5 w-3.5" /> Distance Measure</Button>
         </div>
 
         {measureMode && (
@@ -155,7 +170,7 @@ export default function PublicDemoPage() {
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-navy-800">
               <div className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${selectedInfo.completion_pct}%` }} />
             </div>
-            <p className="pt-1 text-[10px] text-amber-300/90">Note: Crane slewing motion is decorative animation; telemetry/status tags in this public view are simulated.</p>
+            <p className="pt-1 text-[10px] text-amber-300/90">Decorative crane motion & 5G arcs illustrate topology; status values are simulated.</p>
           </div>
         </div>
       )}

@@ -30,8 +30,10 @@ export default function ProjectEquipmentPage() {
                   <Badge status={eq.anomaly.severity}>{eq.anomaly.severity}</Badge>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs rounded-lg bg-navy-900 p-3">
-                  <div><span className="text-slate-400">Anomaly Score:</span> <strong className="font-mono text-white">{eq.anomaly.anomaly_score}</strong></div>
-                  <div><span className="text-slate-400">Window:</span> <strong className="font-mono text-white">{eq.anomaly.window_size ?? 0} rows</strong></div>
+                  <div><span className="text-slate-400">Ensemble Score:</span> <strong className="font-mono text-white">{eq.anomaly.anomaly_score}</strong></div>
+                  <div><span className="text-slate-400">Kind:</span> <strong className="font-mono text-amber-300">{eq.anomaly.anomaly_kind || "NONE"}</strong></div>
+                  <div><span className="text-slate-400">CUSUM Max:</span> <strong className="font-mono text-cyan-300">{eq.anomaly.cusum_max ?? 0}</strong></div>
+                  <div><span className="text-slate-400">Emp. p-value:</span> <strong className="font-mono text-emerald-300">{eq.anomaly.empirical_p_value ?? "—"}</strong></div>
                 </div>
                 {eq.anomaly.abnormal_channels?.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">

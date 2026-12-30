@@ -1,0 +1,137 @@
+{
+  "experiment": "AI-M6-V2-LYAPUNOV-AND-ABLATION",
+  "data_mode": "SIMULATED",
+  "generated_at": "2026-12-30T15:02:08.388635+00:00",
+  "trace_summary": [
+    {
+      "strategy": "FIXED_BITRATE",
+      "mean_objective": 0.3773,
+      "mean_bw_saving_pct": 0.86,
+      "mean_critical_delivery_pct": 70.75,
+      "mean_e2e_latency_ms": 429.8,
+      "p95_e2e_latency_ms": 1097.7,
+      "mean_aoi_ms": 812.2,
+      "mean_detection_retention_pct": 87.42,
+      "total_video_mb": 60.0,
+      "final_q_buf": 8.0
+    },
+    {
+      "strategy": "CONVENTIONAL_ABR",
+      "mean_objective": 0.5982,
+      "mean_bw_saving_pct": 51.16,
+      "mean_critical_delivery_pct": 97.6,
+      "mean_e2e_latency_ms": 154.0,
+      "p95_e2e_latency_ms": 277.4,
+      "mean_aoi_ms": 408.3,
+      "mean_detection_retention_pct": 80.93,
+      "total_video_mb": 29.41,
+      "final_q_buf": 0.1
+    },
+    {
+      "strategy": "BANDWIDTH_ONLY",
+      "mean_objective": 0.5536,
+      "mean_bw_saving_pct": 42.76,
+      "mean_critical_delivery_pct": 97.6,
+      "mean_e2e_latency_ms": 153.9,
+      "p95_e2e_latency_ms": 277.4,
+      "mean_aoi_ms": 802.2,
+      "mean_detection_retention_pct": 84.55,
+      "total_video_mb": 34.52,
+      "final_q_buf": 0.1
+    },
+    {
+      "strategy": "PRIORITY_ONLY",
+      "mean_objective": 0.5549,
+      "mean_bw_saving_pct": 55.14,
+      "mean_critical_delivery_pct": 93.43,
+      "mean_e2e_latency_ms": 265.0,
+      "p95_e2e_latency_ms": 691.1,
+      "mean_aoi_ms": 576.3,
+      "mean_detection_retention_pct": 77.63,
+      "total_video_mb": 26.8,
+      "final_q_buf": 3.95
+    },
+    {
+      "strategy": "RISK_AWARE_SEMANTIC",
+      "mean_objective": 0.6088,
+      "mean_bw_saving_pct": 71.85,
+      "mean_critical_delivery_pct": 98.55,
+      "mean_e2e_latency_ms": 134.6,
+      "p95_e2e_latency_ms": 251.4,
+      "mean_aoi_ms": 653.6,
+      "mean_detection_retention_pct": 82.1,
+      "total_video_mb": 16.66,
+      "final_q_buf": 0.1
+    },
+    {
+      "strategy": "LYAPUNOV_SEMANTIC",
+      "mean_objective": 0.6525,
+      "mean_bw_saving_pct": 76.75,
+      "mean_critical_delivery_pct": 99.89,
+      "mean_e2e_latency_ms": 135.8,
+      "p95_e2e_latency_ms": 251.4,
+      "mean_aoi_ms": 410.3,
+      "mean_detection_retention_pct": 83.73,
+      "total_video_mb": 13.42,
+      "final_q_buf": 0.1
+    }
+  ],
+  "ablation": [
+    {
+      "variant": "Full LYAPUNOV_SEMANTIC",
+      "seeds": 5,
+      "obj_mean": 0.65,
+      "obj_std": 0.0014,
+      "bw_save_mean_pct": 77.12,
+      "delivery_mean_pct": 99.87,
+      "latency_mean_ms": 134.5,
+      "aoi_mean_ms": 425.3,
+      "data_mode": "SIMULATED"
+    },
+    {
+      "variant": "w/o ROI Cropping",
+      "seeds": 5,
+      "obj_mean": 0.6242,
+      "obj_std": 0.0015,
+      "bw_save_mean_pct": 61.58,
+      "delivery_mean_pct": 99.87,
+      "latency_mean_ms": 134.5,
+      "aoi_mean_ms": 424.8,
+      "data_mode": "SIMULATED"
+    },
+    {
+      "variant": "w/o Edge Offloading",
+      "seeds": 5,
+      "obj_mean": 0.6454,
+      "obj_std": 0.0015,
+      "bw_save_mean_pct": 77.19,
+      "delivery_mean_pct": 99.87,
+      "latency_mean_ms": 155.1,
+      "aoi_mean_ms": 445.0,
+      "data_mode": "SIMULATED"
+    },
+    {
+      "variant": "w/o Store-and-Forward",
+      "seeds": 5,
+      "obj_mean": 0.65,
+      "obj_std": 0.0014,
+      "bw_save_mean_pct": 77.12,
+      "delivery_mean_pct": 99.87,
+      "latency_mean_ms": 134.5,
+      "aoi_mean_ms": 425.3,
+      "data_mode": "SIMULATED"
+    },
+    {
+      "variant": "w/o mMTC Delta Encoding",
+      "seeds": 5,
+      "obj_mean": 0.6477,
+      "obj_std": 0.0015,
+      "bw_save_mean_pct": 76.24,
+      "delivery_mean_pct": 99.87,
+      "latency_mean_ms": 135.5,
+      "aoi_mean_ms": 429.8,
+      "data_mode": "SIMULATED"
+    }
+  ],
+  "disclaimer": "Gilbert-Elliott burst-loss discrete-time simulation for reproducible baseline comparison; NOT commercial 5G field measurements."
+}

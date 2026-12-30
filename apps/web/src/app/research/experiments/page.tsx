@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api";
 
 export default function ResearchExperimentsPage() {
   const { data: exps = [], isLoading } = useQuery({ queryKey: ["experiments"], queryFn: () => apiFetch<any[]>("/ai/experiments") });
-  const sweepMut = useMutation({ mutationFn: () => apiFetch<any>("/ai/experiments/run-aim6", { method: "POST" }) });
+  const v2Mut = useMutation({ mutationFn: () => apiFetch<any>("/ai/experiments/run-aim6-v2?seed=42&n_slots=120", { method: "POST" }) });
 
   return (
     <div className="min-h-screen bg-navy-950 text-slate-100 bg-industrial-grid px-5 py-10">
@@ -17,34 +17,75 @@ export default function ResearchExperimentsPage() {
         <Link href="/research" className="mb-4 inline-flex items-center gap-1.5 text-xs text-cyan-400 hover:underline"><ArrowLeft className="h-3.5 w-3.5" /> Back to Research</Link>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
-            <h1 className="font-display text-3xl font-bold text-white">Reproducible Experiments</h1>
-            <p className="text-sm text-slate-400">Analytical simulations are explicitly separated from future real-world 5G field measurements.</p>
+            <h1 className="font-display text-3xl font-bold text-white">Reproducible Experiments — AI-M6 v2 Lyapunov Lab</h1>
+            <p className="text-sm text-slate-400">Multi-seed Gilbert-Elliott burst-loss simulations explicitly separated from future commercial 5G field measurements.</p>
           </div>
-          <Button size="sm" onClick={() => sweepMut.mutate()} disabled={sweepMut.isPending}><Play className="h-4 w-4" /> Run Live AI-M6 Sweep (SIM)</Button>
+          <Button size="sm" onClick={() => v2Mut.mutate()} disabled={v2Mut.isPending}>
+            <Play className="h-4 w-4" /> {v2Mut.isPending ? "Running 5-Seed Ablation..." : "Run Lyapunov v2 + Ablation (SIM)"}
+          </Button>
         </div>
 
-        {sweepMut.data && (
-          <div className="mb-6 space-y-4">
-            <Badge status="SIMULATED">LIVE SIMULATED SWEEP — 4 NETWORK PROFILES</Badge>
-            <div className="grid gap-4 md:grid-cols-2">
-              {sweepMut.data.profiles.map((p: any) => (
-                <Card key={p.profile}>
-                  <h3 className="mb-2 font-mono text-xs text-cyan-400">{p.profile}</h3>
-                  <div className="h-52 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={p.results.map((r: any) => ({ ...r, delivery_pct: Math.round(r.critical_event_delivery_prob * 100) }))}>
-                        <XAxis dataKey="strategy" stroke="#94a3b8" fontSize={8} />
-                        <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={10} />
-                        <Tooltip contentStyle={{ backgroundColor: "#0b1324", borderColor: "#192844", color: "#fff", fontSize: 11 }} />
-                        <Legend />
-                        <Bar dataKey="estimated_bandwidth_saving_pct" name="BW Save %" fill="#06B6D4" />
-                        <Bar dataKey="delivery_pct" name="Crit. Deliv. %" fill="#10B981" />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </Card>
-              ))}
-            </div>
+        {v2Mut.data && (
+          <div className="mb-8 space-y-5">
+            <Badge status="SIMULATED">LIVE SIMULATED — 120-SLOT CRANE HANDOVER & 5-SEED ABLATION</Badge>
+
+            <Card>
+              <h2 className="mb-3 font-display text-base font-semibold text-white">6-Strategy Comparison (120-Slot Trace Mean)</h2>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={v2Mut.data.trace.summary}>
+                    <XAxis dataKey="strategy" stroke="#94a3b8" fontSize={9} />
+                    <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={10} />
+                    <Tooltip contentStyle={{ backgroundColor: "#0b1324", borderColor: "#192844", color: "#fff", fontSize: 11 }} />
+                    <Legend />
+                    <Bar dataKey="mean_bw_saving_pct" name="BW Save %" fill="#06B6D4" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="mean_critical_delivery_pct" name="Crit. Deliv. %" fill="#10B981" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="mean_detection_retention_pct" name="Det. Ret. %" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-navy-700 text-[11px] uppercase text-slate-400">
+                    <tr><th className="py-2 pr-3">Strategy</th><th className="py-2 pr-3">Objective</th><th className="py-2 pr-3">BW Save %</th><th className="py-2 pr-3">Crit. Deliv.</th><th className="py-2 pr-3">Mean / p95 Lat</th><th className="py-2">Mean AoI</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-navy-700/60">
+                    {v2Mut.data.trace.summary.map((r: any) => (
+                      <tr key={r.strategy} className={r.strategy === "LYAPUNOV_SEMANTIC" ? "bg-cyan-500/10" : ""}>
+                        <td className="py-2 pr-3 font-mono text-cyan-300">{r.strategy}</td>
+                        <td className="py-2 pr-3 font-mono text-amber-300 font-semibold">{r.mean_objective.toFixed(4)}</td>
+                        <td className="py-2 pr-3 font-mono">{r.mean_bw_saving_pct}%</td>
+                        <td className="py-2 pr-3 font-mono text-emerald-300">{r.mean_critical_delivery_pct}%</td>
+                        <td className="py-2 pr-3 font-mono">{r.mean_e2e_latency_ms} / {r.p95_e2e_latency_ms} ms</td>
+                        <td className="py-2 font-mono">{r.mean_aoi_ms} ms</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            <Card>
+              <h2 className="mb-3 font-display text-base font-semibold text-white">5-Way Ablation Study (5 Seeds Mean ± Std)</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-navy-700 text-[11px] uppercase text-slate-400">
+                    <tr><th className="py-2 pr-3">Variant</th><th className="py-2 pr-3">Objective (mean ± std)</th><th className="py-2 pr-3">BW Save %</th><th className="py-2 pr-3">Crit. Deliv. %</th><th className="py-2">Mean AoI</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-navy-700/60">
+                    {v2Mut.data.ablation.map((a: any) => (
+                      <tr key={a.variant} className={a.variant.startsWith("Full") ? "bg-emerald-500/10" : ""}>
+                        <td className="py-2 pr-3 text-white">{a.variant}</td>
+                        <td className="py-2 pr-3 font-mono text-amber-300">{a.obj_mean.toFixed(4)} ± {a.obj_std.toFixed(4)}</td>
+                        <td className="py-2 pr-3 font-mono">{a.bw_save_mean_pct}%</td>
+                        <td className="py-2 pr-3 font-mono text-emerald-300">{a.delivery_mean_pct}%</td>
+                        <td className="py-2 font-mono">{a.aoi_mean_ms} ms</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
           </div>
         )}
 

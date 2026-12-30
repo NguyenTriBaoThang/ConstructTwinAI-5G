@@ -22,12 +22,13 @@ Status labels:
 | All 31 Application Routes (Next.js App Router) | `IMPLEMENTED` | Public, Dashboard, Project Ops, Research Center, and Admin consoles |
 | BIM/IFC Upload & Metadata Registry | `IMPLEMENTED` | Validated `.ifc`/`.glb`/`.gltf`/`.geojson` upload + SHA-256 + IFC GUID mapping table (`IfcOpenShell` optional) |
 | Construction Progress & WBS | `TESTED` | Component-weighted formula + engineer verify workflow synced to Digital Twin |
-| AI-M1 PPE Object Detection | `EXPERIMENTAL` | Spatial person–helmet–vest association & IoU tracker implemented; YOLO field weights not bundled |
-| AI-M2 Tracking & Restricted Zones | `TESTED` | `SimpleIoUTracker` + ray-casting polygon intrusion in `ai/inference/safety_ppe_pipeline.py` |
+| AI-M1 PPE Object Detection | `EXPERIMENTAL` | Spatial person–helmet–vest association + SH17 17-class label map + RT-DETR/YOLO11s adapter; field weights not bundled |
+| AI-M2 Tracking & Restricted Zones | `TESTED` | `ByteTrackLite` 2-stage Kalman tracker (recovers occluded low-score detections) + `TemporalAlertDebouncer` + ray-casting polygon intrusion |
 | AI-M3 Visual Progress Segmentation | `PLANNED` | Weight formula implemented; SAM 2 / SegFormer fine-tuning awaits consent-based site dataset |
 | AI-M4 3D Reconstruction / Gaussian Splatting | `PLANNED` | Documented module only; scale/RMSE validation required |
-| AI-M5 Equipment Anomaly Detection | `TESTED` | Real `scikit-learn` `IsolationForest` scoring (no RUL claims without run-to-failure data) |
-| AI-M6 Risk-Aware Semantic Transmission Optimizer | `TESTED` / `SIMULATED` | Explicit multi-objective optimizer + 5-strategy benchmark in `research/results/` (labeled `SIMULATED`) |
+| AI-M5 Equipment Anomaly Detection | `TESTED` | Ensemble `IsolationForest + Robust MAD + Page-CUSUM` drift + conformal-style empirical tail p-value (no RUL claims) |
+| AI-M6 v2 Lyapunov Semantic Transmission Optimizer | `TESTED` / `SIMULATED` | Drift-Plus-Penalty + Age of Information (`AoI`) + 3-class IMT-2020 (`eMBB`, `URLLC-class`, `mMTC`), 120-slot Gilbert-Elliott trace & 5-seed ablation |
+| Literature Review & `#cong-nghe-5g` Dossier | `IMPLEMENTED` | 8 verified Q1/Q2/A* citations (`research/literature-review/LITERATURE_REVIEW.md`) + `docs/competition/REV_WIC_2026_5G_DEEP_DIVE.md` |
 | AI-M7 Digital Twin State Fusion | `TESTED` | Idempotency dedup, out-of-order check, reliability weighting, staleness flags |
 | AI-M8 Bilingual VI/EN RAG Assistant | `TESTED` | RBAC-scoped TF-IDF cosine retrieval, source citations, prompt-injection refusal guard |
 | IoT MQTT Bridge & ESP32 Reference Firmware | `IMPLEMENTED` / `SIMULATED` | Mosquitto config + simulator (`SIMULATED`) + ESP32 Wi-Fi-to-5G-gateway firmware |

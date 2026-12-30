@@ -4,11 +4,11 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, ShieldAlert, Eye, Ruler, Radio } from "lucide-react";
+import { Layers, ShieldAlert, Eye, Ruler, Radio, Camera } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, EmptyState } from "@/components/ui/Primitives";
 import { apiFetch, getStoredTokens, WS_BASE } from "@/lib/api";
-import type { TwinMarker } from "@/components/twin/ConstructionTwinScene";
+import { CAMERA_PRESETS, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
 
 const ConstructionTwinScene = dynamic(
   () => import("@/components/twin/ConstructionTwinScene").then((m) => m.ConstructionTwinScene),
@@ -23,7 +23,9 @@ export default function ProjectDigitalTwinPage() {
   const [isolatedFloor, setIsolatedFloor] = useState<number | null>(null);
   const [showZones, setShowZones] = useState(true);
   const [showMarkers, setShowMarkers] = useState(true);
+  const [show5gLinks, setShow5gLinks] = useState(true);
   const [heatmap, setHeatmap] = useState(false);
+  const [preset, setPreset] = useState<string | null>("overview");
   const [measureMode, setMeasureMode] = useState(false);
   const [measuredM, setMeasuredM] = useState<number | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
@@ -102,10 +104,22 @@ export default function ProjectDigitalTwinPage() {
               isolatedFloor={isolatedFloor}
               showZones={showZones}
               showMarkers={showMarkers}
+              show5gLinks={show5gLinks}
               heatmap={heatmap}
               measureMode={measureMode}
               onMeasureResult={setMeasuredM}
+              cameraPreset={preset}
             />
+
+            {/* Bottom Camera Preset Bar */}
+            <div className="absolute bottom-3 left-3 hidden md:flex items-center gap-1 rounded-xl glass-panel px-2 py-1.5 text-[10px]">
+              <Camera className="h-3.5 w-3.5 text-cyan-400 mx-1" />
+              {CAMERA_PRESETS.map((cp) => (
+                <button key={cp.id} onClick={() => setPreset(cp.id)} className={`rounded px-2 py-1 ${preset === cp.id ? "bg-cyan-500 text-navy-950 font-bold" : "text-slate-300 hover:bg-navy-800"}`}>
+                  {cp.label}
+                </button>
+              ))}
+            </div>
 
             {/* Floating Left Controls */}
             <div className="absolute left-3 top-3 w-56 space-y-2.5 rounded-xl glass-panel p-3 text-xs">
@@ -122,9 +136,10 @@ export default function ProjectDigitalTwinPage() {
               </div>
               <div className="grid grid-cols-2 gap-1">
                 <Button size="sm" variant={showZones ? "primary" : "outline"} onClick={() => setShowZones((v) => !v)}><ShieldAlert className="h-3 w-3" /> Zones</Button>
+                <Button size="sm" variant={show5gLinks ? "primary" : "outline"} onClick={() => setShow5gLinks((v) => !v)}><Radio className="h-3 w-3" /> 5G Arcs</Button>
                 <Button size="sm" variant={showMarkers ? "primary" : "outline"} onClick={() => setShowMarkers((v) => !v)}><Eye className="h-3 w-3" /> Pins</Button>
                 <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Heat</Button>
-                <Button size="sm" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3 w-3" /> Dist</Button>
+                <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3 w-3" /> Measure Distance</Button>
               </div>
               {measureMode && <div className="text-[11px] text-cyan-300">{measuredM !== null ? `${measuredM} m` : "Click 2 points"}</div>}
             </div>
