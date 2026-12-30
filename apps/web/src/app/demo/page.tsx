@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, ShieldAlert, Signal, Sun, Sunset, Upload } from "lucide-react";
-import { CAMERA_PRESETS, TIMELINE_PHASES, type RfHeatmapCell, type TwinAssetInfo, type TwinMarker } from "@/components/twin/ConstructionTwinScene";
+import { ArrowLeft, Calendar, Camera, Eye, Layers, Moon, Navigation, PanelLeftClose, PanelLeftOpen, Radio, Ruler, Scissors, ShieldAlert, Signal, Sun, Sunset, Upload } from "lucide-react";
+import { CAMERA_PRESETS, TIMELINE_PHASES, type RfHeatmapCell, type TwinAssetInfo, type TwinMarker, type WalkTestPoint } from "@/components/twin/ConstructionTwinScene";
 import { Badge, Button } from "@/components/ui/Primitives";
 import { getApiBase } from "@/lib/api";
 
@@ -58,6 +58,9 @@ export default function PublicDemoPage() {
   const [showRfHeatmap, setShowRfHeatmap] = useState(false);
   const [rfBand, setRfBand] = useState("VNPT_N78_3750");
   const [rfData, setRfData] = useState<{ cells: RfHeatmapCell[]; summary: any } | null>(null);
+  const [showWalkTest, setShowWalkTest] = useState(false);
+  const [walkData, setWalkData] = useState<{ points: WalkTestPoint[]; summary: any } | null>(null);
+  const [controlsOpen, setControlsOpen] = useState(true);
   const [heatmap, setHeatmap] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [measureMode, setMeasureMode] = useState(false);
@@ -85,6 +88,21 @@ export default function PublicDemoPage() {
       .catch(() => {});
     return () => controller.abort();
   }, [showRfHeatmap, rfBand]);
+
+  useEffect(() => {
+    if (!showWalkTest || walkData) return;
+    const controller = new AbortController();
+    fetch(`${getApiBase()}/ai/handover-walk?seed=42`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.proposed_trajectory) {
+          const prop = d.summary?.find((s: any) => s.strategy === "PROPOSED_5G_DC_LYAPUNOV");
+          setWalkData({ points: d.proposed_trajectory, summary: prop });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [showWalkTest, walkData]);
 
   const selectedInfo = DEMO_ASSETS.find((a) => a.asset_code === selected);
   const phaseInfo = TIMELINE_PHASES.find((p) => p.month === timelineMonth) || TIMELINE_PHASES[5];
@@ -114,6 +132,8 @@ export default function PublicDemoPage() {
         show5gLinks={show5gLinks}
         showRfHeatmap={showRfHeatmap}
         rfCells={rfData?.cells || []}
+        showWalkTest={showWalkTest}
+        walkPoints={walkData?.points || []}
         heatmap={heatmap}
         timeOfDay={timeOfDay}
         measureMode={measureMode}
@@ -157,9 +177,20 @@ export default function PublicDemoPage() {
         ))}
       </div>
 
-      {/* Left Control Panel */}
+      {/* Left Control Panel (Collapsible for clean full-screen 3D viewing) */}
+      {!controlsOpen ? (
+        <button
+          onClick={() => setControlsOpen(true)}
+          className="fixed left-4 top-24 z-20 inline-flex items-center gap-1.5 rounded-xl glass-panel px-3 py-2 text-xs font-medium text-cyan-300 hover:border-cyan-400"
+        >
+          <PanelLeftOpen className="h-4 w-4" /> Twin Controls
+        </button>
+      ) : (
       <div className="fixed left-4 top-24 z-20 w-64 max-h-[calc(100vh-7rem)] overflow-y-auto space-y-3 rounded-xl glass-panel p-4 text-xs">
-        <div className="flex items-center gap-2 font-display font-semibold text-white"><Layers className="h-4 w-4 text-cyan-400" /> Twin Controls</div>
+        <div className="flex items-center justify-between font-display font-semibold text-white">
+          <span className="inline-flex items-center gap-2"><Layers className="h-4 w-4 text-cyan-400" /> Twin Controls</span>
+          <button onClick={() => setControlsOpen(false)} aria-label="Collapse controls" className="text-slate-400 hover:text-white"><PanelLeftClose className="h-4 w-4" /></button>
+        </div>
 
         {/* 4D Construction Schedule Scrubber */}
         <div className="rounded-lg border border-cyan-500/25 bg-navy-900/70 p-2.5">
@@ -196,11 +227,30 @@ export default function PublicDemoPage() {
           <Button size="sm" variant={show5gLinks ? "primary" : "outline"} onClick={() => setShow5gLinks((v) => !v)}><Radio className="h-3.5 w-3.5" /> 5G Arcs</Button>
           <Button size="sm" variant={showMarkers ? "primary" : "outline"} onClick={() => setShowMarkers((v) => !v)}><Eye className="h-3.5 w-3.5" /> Sensors</Button>
           <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Progress</Button>
-          <Button size="sm" className="col-span-2" variant={showRfHeatmap ? "secondary" : "outline"} onClick={() => setShowRfHeatmap((v) => !v)}>
+          <Button size="sm" variant={showRfHeatmap ? "secondary" : "outline"} onClick={() => setShowRfHeatmap((v) => !v)}>
             <Signal className="h-3.5 w-3.5" /> 3GPP 5G RF Map
+          </Button>
+          <Button size="sm" variant={showWalkTest ? "primary" : "outline"} onClick={() => setShowWalkTest((v) => !v)}>
+            <Navigation className="h-3.5 w-3.5" /> 5G Walk-Test
           </Button>
           <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3.5 w-3.5" /> Distance Measure</Button>
         </div>
+
+        {showWalkTest && walkData?.summary && (
+          <div className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 p-2.5 space-y-1">
+            <div className="text-[10px] font-semibold text-cyan-300">3GPP TS 38.331 5G DC Walk-Test</div>
+            <div className="font-mono text-[10px] text-slate-200 space-y-0.5">
+              <div>Mean UL: <strong className="text-emerald-300">{walkData.summary.mean_ul_mbps} Mbps</strong> • AoI: <strong>{walkData.summary.mean_aoi_ms} ms</strong></div>
+              <div>Outage: <strong className="text-emerald-300">{walkData.summary.outage_pct}%</strong> • Ping-Pong: <strong className="text-cyan-300">{walkData.summary.ping_pong_count}</strong></div>
+            </div>
+            <div className="flex gap-2 pt-0.5 text-[9px] font-mono">
+              <span className="text-cyan-400">■ n78</span>
+              <span className="text-amber-400">■ n41</span>
+              <span className="text-emerald-400">■ n28</span>
+              <span className="text-red-400">■ Outage</span>
+            </div>
+          </div>
+        )}
 
         {showRfHeatmap && (
           <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-1.5">
@@ -215,6 +265,12 @@ export default function PublicDemoPage() {
                 <div>Mean UL: <strong className="text-cyan-300">{rfData.summary.mean_ue_ul_mbps} Mbps</strong></div>
               </div>
             )}
+            <div className="flex justify-between pt-0.5 text-[9px] font-mono text-slate-300">
+              <span className="text-emerald-400">■≥14dB</span>
+              <span className="text-cyan-400">■6-14</span>
+              <span className="text-amber-400">■0-6</span>
+              <span className="text-red-400">■&lt;0dB</span>
+            </div>
           </div>
         )}
 
@@ -230,6 +286,7 @@ export default function PublicDemoPage() {
           <button onClick={() => setTimeOfDay("night")} className={`flex-1 rounded-lg py-1.5 flex items-center justify-center ${timeOfDay === "night" ? "bg-indigo-500/30 text-indigo-300" : "bg-navy-800 text-slate-400"}`}><Moon className="h-3.5 w-3.5" /></button>
         </div>
       </div>
+      )}
 
       {/* Right Asset Inspector */}
       {selectedInfo && (

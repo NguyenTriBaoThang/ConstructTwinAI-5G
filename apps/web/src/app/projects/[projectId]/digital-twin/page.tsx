@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Camera, Eye, Layers, Moon, Radio, Ruler, Scissors, Search, ShieldAlert, Signal, Sun, Sunset, Zap } from "lucide-react";
+import { Calendar, Camera, Eye, Layers, Moon, Navigation, PanelLeftClose, PanelLeftOpen, Radio, Ruler, Scissors, Search, ShieldAlert, Signal, Sun, Sunset, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, EmptyState } from "@/components/ui/Primitives";
 import { apiFetch, getStoredTokens, getWsBase } from "@/lib/api";
@@ -45,6 +45,8 @@ export default function ProjectDigitalTwinPage() {
   const [show5gLinks, setShow5gLinks] = useState(true);
   const [showRfHeatmap, setShowRfHeatmap] = useState(false);
   const [rfBand, setRfBand] = useState("VNPT_N78_3750");
+  const [showWalkTest, setShowWalkTest] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
   const [heatmap, setHeatmap] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [preset, setPreset] = useState<string | null>("overview");
@@ -68,6 +70,12 @@ export default function ProjectDigitalTwinPage() {
     queryKey: ["twin-rf", projectId, rfBand],
     queryFn: () => apiFetch<any>(`/projects/${projectId}/network/rf-map?band_key=${rfBand}&elevation_m=1.8`),
     enabled: showRfHeatmap && Boolean(projectId),
+  });
+
+  const { data: walkData } = useQuery({
+    queryKey: ["twin-walk", projectId],
+    queryFn: () => apiFetch<any>(`/projects/${projectId}/network/handover-walk?seed=42`),
+    enabled: showWalkTest && Boolean(projectId),
   });
 
   // Auto-reconnecting project-scoped WebSocket with REAL round-trip sync latency tracking
@@ -231,6 +239,8 @@ export default function ProjectDigitalTwinPage() {
               show5gLinks={show5gLinks}
               showRfHeatmap={showRfHeatmap}
               rfCells={rfData?.cells || []}
+              showWalkTest={showWalkTest}
+              walkPoints={walkData?.proposed_trajectory || []}
               heatmap={heatmap}
               timeOfDay={timeOfDay}
               measureMode={measureMode}
@@ -295,9 +305,20 @@ export default function ProjectDigitalTwinPage() {
               ))}
             </div>
 
-            {/* Floating Left Controls */}
+            {/* Floating Left Controls (Collapsible) */}
+            {!controlsOpen ? (
+              <button
+                onClick={() => setControlsOpen(true)}
+                className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-xl glass-panel px-3 py-2 text-xs font-medium text-cyan-300"
+              >
+                <PanelLeftOpen className="h-3.5 w-3.5" /> View Controls
+              </button>
+            ) : (
             <div className="absolute left-3 top-3 w-56 max-h-[calc(100%-4.5rem)] overflow-y-auto space-y-2.5 rounded-xl glass-panel p-3 text-xs">
-              <div className="flex items-center gap-1.5 font-display font-semibold text-white"><Layers className="h-3.5 w-3.5 text-cyan-400" /> View Controls</div>
+              <div className="flex items-center justify-between font-display font-semibold text-white">
+                <span className="inline-flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-cyan-400" /> View Controls</span>
+                <button onClick={() => setControlsOpen(false)} aria-label="Collapse view controls" className="text-slate-400 hover:text-white"><PanelLeftClose className="h-3.5 w-3.5" /></button>
+              </div>
 
               <div className="rounded-lg border border-emerald-500/25 bg-navy-900/70 p-2">
                 <div className="mb-0.5 flex justify-between text-[11px] text-slate-200">
@@ -341,7 +362,8 @@ export default function ProjectDigitalTwinPage() {
                 <Button size="sm" variant={show5gLinks ? "primary" : "outline"} onClick={() => setShow5gLinks((v) => !v)}><Radio className="h-3 w-3" /> 5G Arcs</Button>
                 <Button size="sm" variant={showMarkers ? "primary" : "outline"} onClick={() => setShowMarkers((v) => !v)}><Eye className="h-3 w-3" /> Pins</Button>
                 <Button size="sm" variant={heatmap ? "secondary" : "outline"} onClick={() => setHeatmap((v) => !v)}>Heat</Button>
-                <Button size="sm" className="col-span-2" variant={showRfHeatmap ? "secondary" : "outline"} onClick={() => setShowRfHeatmap((v) => !v)}><Signal className="h-3 w-3" /> 3GPP 5G RF Map</Button>
+                <Button size="sm" variant={showRfHeatmap ? "secondary" : "outline"} onClick={() => setShowRfHeatmap((v) => !v)}><Signal className="h-3 w-3" /> 3GPP RF</Button>
+                <Button size="sm" variant={showWalkTest ? "primary" : "outline"} onClick={() => setShowWalkTest((v) => !v)}><Navigation className="h-3 w-3" /> Walk 5G</Button>
                 <Button size="sm" className="col-span-2" variant={measureMode ? "primary" : "outline"} onClick={() => setMeasureMode((v) => !v)}><Ruler className="h-3 w-3" /> Measure Distance</Button>
               </div>
               {showRfHeatmap && (
@@ -363,6 +385,7 @@ export default function ProjectDigitalTwinPage() {
                 <button onClick={() => setTimeOfDay("night")} className={`flex-1 rounded py-1 flex items-center justify-center ${timeOfDay === "night" ? "bg-indigo-500/30 text-indigo-300" : "bg-navy-800 text-slate-400"}`}><Moon className="h-3.5 w-3.5" /></button>
               </div>
             </div>
+            )}
 
             {/* Selected Asset Live State Inspector */}
             {selectedAsset && (

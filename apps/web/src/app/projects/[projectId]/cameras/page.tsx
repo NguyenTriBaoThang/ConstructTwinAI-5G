@@ -121,12 +121,19 @@ export default function ProjectCamerasPage() {
       const by = oy + y1 * rh;
       const bw = (x2 - x1) * rw;
       const bh = (y2 - y1) * rh;
-      ctx.strokeStyle = inZone ? "#EF4444" : "#22D3EE";
+      const boxCol = inZone || d.cls.startsWith("no_")
+        ? "#EF4444"
+        : d.cls === "helmet" || d.cls === "safety_vest"
+          ? "#10B981"
+          : d.cls === "machinery" || d.cls === "vehicle" || d.cls === "safety_cone"
+            ? "#F59E0B"
+            : "#22D3EE";
+      ctx.strokeStyle = boxCol;
       ctx.lineWidth = 2.5;
       ctx.strokeRect(bx, by, bw, bh);
-      ctx.fillStyle = inZone ? "#EF4444" : "#06B6D4";
+      ctx.fillStyle = boxCol;
       ctx.font = "bold 12px monospace";
-      ctx.fillText(`${d.cls} #${d.track_id ?? "-"} ${Math.round(d.conf * 100)}%`, bx + 2, Math.max(14, by - 4));
+      ctx.fillText(`${d.cls}${d.track_id ? ` #${d.track_id}` : ""} ${Math.round(d.conf * 100)}%`, bx + 2, Math.max(14, by - 4));
     }
   };
 
@@ -248,6 +255,20 @@ export default function ProjectCamerasPage() {
                 <div><span className="text-slate-400">Real Latency:</span> <strong className="font-mono text-emerald-300">{result.inference_ms} ms</strong></div>
                 <div><span className="text-slate-400">Detections:</span> <strong className="font-mono text-white">{result.detections?.length ?? 0}</strong></div>
                 <div><span className="text-slate-400">Zone Intrusions:</span> <strong className={`font-mono ${result.zone_intrusions?.length ? "text-red-400" : "text-emerald-300"}`}>{result.zone_intrusions?.length ?? 0}</strong></div>
+                {result.ppe_evaluations?.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[10px] font-mono uppercase text-cyan-300">Spatial PPE Compliance</div>
+                    {result.ppe_evaluations.map((ev: any, idx: number) => (
+                      <div key={idx} className="rounded border border-navy-700 bg-navy-950/70 p-2 text-[11px] flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-mono text-white">Worker #{ev.track_id ?? idx + 1}</span>
+                        <div className="flex gap-1">
+                          <Badge status={ev.has_helmet ? "COMPLETED" : "CRITICAL"}>{ev.has_helmet ? "Helmet OK" : "No Helmet"}</Badge>
+                          <Badge status={ev.has_vest ? "COMPLETED" : "WARNING"}>{ev.has_vest ? "Vest OK" : "No Vest"}</Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="rounded border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">{result.ppe_note}</div>
                 {result.created_incident_id && (
                   <div className="rounded border border-red-500/40 bg-red-500/10 p-2 text-[11px] text-red-200">

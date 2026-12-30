@@ -24,18 +24,49 @@ DEFAULT_BASELINES = {
 }
 
 
-def _cusum_score(series: np.ndarray, mu: float, sigma: float, k: float = 0.5) -> float:
-    """One-sided positive Page-CUSUM detecting sustained upward drift."""
-    if len(series) < 3:
-        return 0.0
+def _cusum_trace(series: np.ndarray, mu: float, sigma: float, k: float = 0.5) -> tuple[float, list[float]]:
+    """One-sided positive Page-CUSUM detecting sustained upward drift (returns max + full trace)."""
+    if len(series) < 2:
+        return 0.0, [0.0] * len(series)
     s_pos = 0.0
     max_s = 0.0
+    trace: list[float] = []
     z = (series - mu) / max(sigma, 1e-6)
     for val in z:
         s_pos = max(0.0, s_pos + float(val) - k)
+        trace.append(round(s_pos, 2))
         if s_pos > max_s:
             max_s = s_pos
-    return max_s
+    return max_s, trace
+
+
+def _vibration_fft_spectrum(vib_series: np.ndarray) -> dict[str, Any]:
+    """Real NumPy rFFT spectral decomposition of vibration telemetry window (no synthetic frequencies)."""
+    n = len(vib_series)
+    if n < 4:
+        return {"dominant_bin": 0, "high_freq_energy_ratio": 0.0, "bins": []}
+    centered = vib_series - float(np.mean(vib_series))
+    window = np.hanning(n)
+    mag = np.abs(np.fft.rfft(centered * window))
+    freqs = np.fft.rfftfreq(n, d=1.0)
+    if len(mag) <= 1:
+        return {"dominant_bin": 0, "high_freq_energy_ratio": 0.0, "bins": []}
+    ac_mag = mag[1:]
+    ac_freqs = freqs[1:]
+    total_e = float(np.sum(ac_mag ** 2)) + 1e-9
+    mid = max(1, len(ac_mag) // 2)
+    hf_ratio = float(np.sum(ac_mag[mid:] ** 2) / total_e)
+    dom_i = int(np.argmax(ac_mag))
+    bins = [
+        {"freq_norm": round(float(ac_freqs[i]), 3), "amplitude": round(float(ac_mag[i]), 3)}
+        for i in range(len(ac_mag))
+    ]
+    return {
+        "dominant_bin": dom_i + 1,
+        "dominant_freq_norm": round(float(ac_freqs[dom_i]), 3),
+        "high_freq_energy_ratio": round(hf_ratio, 3),
+        "bins": bins,
+    }
 
 
 def score_equipment_telemetry(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -102,7 +133,7 @@ def score_equipment_telemetry(rows: list[dict[str, Any]]) -> dict[str, Any]:
         val = float(latest[idx])
         z_mad = abs(val - med) / robust_sigma
         z_nom = abs(val - mean) / max(std, 1e-6)
-        c_val = _cusum_score(X[-10:, idx], mean, std) if key != "voltage_v" else 0.0
+        c_val, _ctrace = _cusum_trace(X[-10:, idx], mean, std) if key != "voltage_v" else (0.0, [])
         cusum_max = max(cusum_max, c_val)
 
         if (
@@ -146,6 +177,10 @@ def score_equipment_telemetry(rows: list[dict[str, Any]]) -> dict[str, Any]:
         severity = "NORMAL"
         action = "Operating within expected envelope."
 
+    # Vibration CUSUM trajectory & real NumPy rFFT vibration frequency spectrum
+    _vib_cmax, vib_cusum_trace = _cusum_trace(X[:, 1], DEFAULT_BASELINES["vibration_mms"][0], DEFAULT_BASELINES["vibration_mms"][1])
+    fft_info = _vibration_fft_spectrum(X[:, 1])
+
     return {
         "anomaly_detected": is_anom,
         "anomaly_score": round(ensemble_risk, 4),
@@ -155,8 +190,10 @@ def score_equipment_telemetry(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "anomaly_kind": kind,
         "severity": severity,
         "abnormal_channels": abnormal_channels,
-        "model": "Ensemble (IsolationForest + MAD + CUSUM)",
+        "cusum_series": [{"step": i + 1, "vibration_mms": round(float(X[i, 1]), 2), "cusum": vib_cusum_trace[i]} for i in range(len(X))],
+        "fft_spectrum": fft_info,
+        "model": "Ensemble (IsolationForest + MAD + Page-CUSUM + rFFT)",
         "window_size": len(X),
         "recommended_action": action,
-        "disclaimer": "Ensemble anomaly score with empirical tail p-value; does not claim RUL without run-to-failure datasets.",
+        "disclaimer": "Ensemble anomaly score with empirical tail p-value & real rFFT spectral analysis; does not claim RUL without run-to-failure datasets.",
     }

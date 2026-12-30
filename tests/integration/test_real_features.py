@@ -173,3 +173,21 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
 
         r_rf_pub = client.get("/api/v1/ai/rf-map?band_key=VIETTEL_N41_2550&elevation_m=6.0")
         assert r_rf_pub.status_code == 200 and r_rf_pub.json()["band_key"] == "VIETTEL_N41_2550"
+
+        # 11. 3GPP TS 38.331 5G Mobility Walk-Test Handover & Rel-17 IoT Energy Budget
+        r_ho = client.get(f"/api/v1/projects/{pid}/network/handover-walk?seed=42", headers=h)
+        assert r_ho.status_code == 200, r_ho.text
+        ho_by = {s["strategy"]: s for s in r_ho.json()["summary"]}
+        assert ho_by["PROPOSED_5G_DC_LYAPUNOV"]["outage_pct"] == 0.0
+        assert ho_by["PROPOSED_5G_DC_LYAPUNOV"]["mean_aoi_ms"] < ho_by["SINGLE_N78_ONLY"]["mean_aoi_ms"]
+        assert ho_by["PROPOSED_5G_DC_LYAPUNOV"]["ping_pong_count"] < ho_by["NAIVE_BEST_RSRP"]["ping_pong_count"]
+
+        r_en = client.get(f"/api/v1/projects/{pid}/network/energy-budget?sensor_interval_s=5&delta_suppression_pct=72", headers=h)
+        assert r_en.status_code == 200 and r_en.json()["power_saving_vs_fixed_pct"] > 50.0
+
+        # 12. AI-M5 v3 Real NumPy rFFT Vibration Spectrum & CUSUM Trace
+        r_eq = client.get(f"/api/v1/projects/{pid}/equipment", headers=h)
+        assert r_eq.status_code == 200
+        exc = next(e for e in r_eq.json()["equipment"] if e["asset_code"] == "CT-EXC-01")
+        assert len(exc["anomaly"]["fft_spectrum"]["bins"]) >= 4
+        assert len(exc["anomaly"]["cusum_series"]) >= 10

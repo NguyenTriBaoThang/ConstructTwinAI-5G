@@ -123,9 +123,9 @@ export default function LandingPage() {
 
   const capabilities = [
     { icon: Zap, title: "Lyapunov AI-M6 v3 + Wilcoxon", desc: locale === "vi" ? "Lyapunov Drift-Plus-Penalty + Age of Information (AoI) vượt toàn bộ 5 baseline trên 20 seed (Wilcoxon p < 0.001) và phục hồi 100% sự kiện khi mất sóng." : "Lyapunov Drift-Plus-Penalty + AoI beats all 5 baselines across 20 seeds (Wilcoxon p < 0.001) with 100% blackout recovery." },
-    { icon: HardHat, title: "ONNX YOLOX-Nano + ByteTrackLite", desc: locale === "vi" ? "Chạy mạng nơ-ron thật ONNX Runtime YOLOX-Nano (~36 ms CPU, Apache-2.0) + nạp nóng SH17/YOLO11 trên webcam & ảnh chụp + ByteTrack giữ dấu công nhân bị che khuất." : "Runs real neural CNN inference via ONNX Runtime YOLOX-Nano (~36 ms CPU, Apache-2.0) + hot-load SH17/YOLO11 on webcams & photos + 2-stage ByteTrack." },
-    { icon: Layers, title: "AI-M3 Visual Change & IFC Parser", desc: locale === "vi" ? "So khớp ảnh Trước/Sau bằng ORB + RANSAC Homography xuất heatmap thay đổi kết cấu thật + parser file `.ifc` ISO 10303-21." : "Before/After site photo ORB + RANSAC Homography change heatmap + real ISO 10303-21 `.ifc` STEP parser." },
-    { icon: Cpu, title: "IsolationForest + Page-CUSUM", desc: locale === "vi" ? "Phát hiện đồng thời gai bất thường đột ngột và xu hướng trôi mòn ổ trục từ từ kèm p-value thực nghiệm." : "Ensemble multivariate spike + Page-CUSUM incipient wear drift detection with empirical tail p-values." },
+    { icon: HardHat, title: "Real PPE YOLOv8n ONNX + ByteTrack", desc: locale === "vi" ? "Chạy mạng nơ-ron thật ONNX Runtime Construction-PPE YOLOv8n (CC-BY-4.0, 10 lớp: Mũ bảo hộ, Áo phản quang, Người, Máy công trình) + ByteTrack giữ dấu khi bị che khuất." : "Runs real ONNX Runtime Construction-PPE YOLOv8n (CC-BY-4.0, 10 classes: Hardhat, Safety Vest, Person, Machinery) + 2-stage ByteTrack occlusion recovery." },
+    { icon: Layers, title: "AI-M3 Visual Change & IFC Parser", desc: locale === "vi" ? "So khớp ảnh Trước/Sau bằng ORB + RANSAC Homography xuất heatmap thay đổi kết cấu thật + parser file .ifc chuẩn ISO 10303-21." : "Before/After site photo ORB + RANSAC Homography change heatmap + real ISO 10303-21 .ifc STEP parser." },
+    { icon: Cpu, title: "IsolationForest + CUSUM + rFFT", desc: locale === "vi" ? "Phát hiện gai bất thường đột ngột, xu hướng trôi mòn ổ trục Page-CUSUM và phân tích phổ rung động NumPy rFFT kèm p-value thực nghiệm." : "Ensemble spike detection, Page-CUSUM incipient wear drift, and real NumPy rFFT vibration frequency spectrum with empirical p-values." },
     { icon: ShieldCheck, title: "Argon2id + 10-Role RBAC", desc: locale === "vi" ? "Cô lập đa tổ chức (multi-tenant), xoay vòng refresh token có chống replay, tùy chọn TOTP MFA và nhật ký audit bất biến." : "Strict multi-tenant isolation, single-flight rotating JWT refresh with replay revocation, optional TOTP MFA & immutable audit logs." },
     { icon: Radio, title: "Live WebSocket 3D & RAG Guard", desc: locale === "vi" ? "Đồng bộ trạng thái 3D thời gian thực qua WebSocket có đo độ trễ thực (ms) + trợ lý RAG song ngữ chặn prompt-injection." : "Live WebSocket 3D synchronization with measured round-trip latency (ms) + bilingual RAG with prompt-injection guard." },
   ];
@@ -171,12 +171,14 @@ export default function LandingPage() {
             showMarkers={false}
             reducedMotion={reducedMotion}
             scrollProgress={scrollP}
+            className="absolute inset-0 h-full w-full"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950/92 via-navy-950/42 to-navy-950/20" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-navy-950 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950/92 via-navy-950/48 to-navy-950/15" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-navy-950 via-navy-950/50 to-transparent" />
+          <div className="pointer-events-none absolute -left-24 top-1/4 h-96 w-96 rounded-full bg-cyan-500/12 blur-[120px]" />
 
-          {/* Right Vertical Clickable Chapter Rail */}
-          <div className="fixed right-5 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-3 md:flex">
+          {/* Right Vertical Clickable Chapter Rail (scoped strictly inside sticky hero) */}
+          <div className="absolute right-5 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-3 md:flex">
             {CHAPTERS.map((ch, idx) => (
               <button key={ch.id} onClick={() => jumpToChapter(ch.targetP)} className="group flex items-center justify-end gap-2 cursor-pointer">
                 <span className={`font-mono text-[10px] tracking-widest transition ${activeChapter === idx ? "text-cyan-300" : "text-slate-500 group-hover:text-slate-200"}`}>{ch.id} {ch.label}</span>
@@ -236,8 +238,8 @@ export default function LandingPage() {
                 </h2>
                 <p className="mt-3 text-sm text-slate-300 leading-relaxed">
                   {locale === "vi"
-                    ? "Cuộn để tách rời trực tiếp 6 tầng kết cấu (`CT-FL1` → `CT-FL6`) và hệ MEP mái (`CT-MEP-ROOF`). Mỗi node GLB liên kết 1-1 với trạng thái thời gian thực, độ tươi Age-of-Information và trọng số tiến độ WBS."
-                    : "Watch `CT-FL1` through `CT-FL6` and `CT-MEP-ROOF` separate dynamically as you scroll. Every PBR GLB mesh binds directly to live backend state, Age-of-Information freshness, and WBS completion weights."}
+                    ? "Cuộn để tách rời trực tiếp 6 tầng kết cấu (CT-FL1 → CT-FL6) và hệ MEP mái (CT-MEP-ROOF). Mỗi node GLB liên kết 1-1 với trạng thái thời gian thực, độ tươi Age-of-Information và trọng số tiến độ WBS."
+                    : "Watch CT-FL1 through CT-FL6 and CT-MEP-ROOF separate dynamically as you scroll. Every PBR GLB mesh binds directly to live backend state, Age-of-Information freshness, and WBS completion weights."}
                 </p>
                 <div className="mt-4 flex items-center gap-3 font-mono text-xs text-cyan-300">
                   <span>EXPLODE SCRUB</span>
@@ -284,11 +286,11 @@ export default function LandingPage() {
       <section className="border-y border-white/10 bg-navy-900/90 py-8">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-5 md:grid-cols-5 text-center">
           {[
-            ["6 GLB", "Parametric PBR Assets"],
-            ["31,728", "Verified Triangles (1.25 MB)"],
+            ["8/8 KPIs", "REV WIC 2026 5G Matrix"],
+            ["PPE ONNX", "Real YOLOv8n (CC-BY-4.0)"],
             ["p < 0.001", "20-Seed Wilcoxon (SIM)"],
-            ["100%", "Blackout S&F Recovery (SIM)"],
-            ["10 Roles", "Backend-Enforced RBAC"],
+            ["-77.9% mW", "Rel-17 eDRX/PSM (SIM)"],
+            ["0% Outage", "5G DC Walk-Test (3GPP)"],
           ].map(([v, l]) => (
             <div key={l}>
               <div className="font-display text-2xl font-bold text-white">{v}</div>

@@ -7,8 +7,9 @@
     416,
     416
   ],
-  "dataset": "COCO 80 classes (person, car, truck, bus, etc. \u2014 NOT fine-tuned for hard hats/vests)",
+  "classes": "COCO-80",
+  "dataset": "COCO 80 classes (person, car, truck, bus, etc. \u2014 general fallback)",
   "bytes": 3659407,
   "sha256": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
-  "downloaded_at": "2026-12-30T16:13:24.217382+00:00"
+  "downloaded_at": "2026-12-30T16:54:44.222890+00:00"
 }

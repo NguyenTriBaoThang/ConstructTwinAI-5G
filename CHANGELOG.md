@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.0-real] — 2026-12-30
+
+### Added (Real Neural Construction PPE ONNX, 3GPP 5G Mobility Handover, Rel-17 Energy & rFFT Diagnostics)
+- **Real Construction PPE YOLOv8n ONNX (`cv_detector.py`, `download_open_models.py`, `cameras/page.tsx`):** Integrated open-license `CC-BY-4.0` **`construction_ppe_yolov8n.onnx`** (`mancalazure/construction-ppe-safety`, 10 classes: `Hardhat`, `Safety Vest`, `Person`, `Safety Cone`, `machinery`, `vehicle`, `NO-Hardhat`, `NO-Safety Vest`) via ONNX Runtime CPU with spatial helmet/vest compliance checking (`ppe_weights_loaded: true`) and mandatory Safety Officer review (retaining `yolox_nano.onnx` Apache-2.0 fallback).
+- **3GPP TS 38.331 5G Mobility Walk-Test & Dual-Connectivity (`handover_5g.py`, `GET /network/handover-walk`, `GET /ai/handover-walk`):** 80-step 3D mobile inspector route through Saigon Tech Tower comparing `SINGLE_N78_ONLY`, `NAIVE_BEST_RSRP`, `EVENT_A3_HYSTERESIS`, and `PROPOSED_5G_DC_LYAPUNOV` (`19.83 Mbps`, `48.9 ms` AoI, `0` ping-pongs, `0.00%` outage, `3GPP_SIMULATED`) plus animated 3D trajectory & moving UE beacon inside `/demo` and `/projects/[id]/digital-twin`.
+- **3GPP Rel-17 IoT Energy & Battery Autonomy Calculator (`compute_iot_energy_budget`, `GET /network/energy-budget`):** Quantifies `-77.9%` average power reduction (`45.56 mW` → `10.09 mW`, `16.9` → `76.4` battery days on `5000 mAh / 3.7 V`) via `AI-M6` mMTC delta encoding + Rel-17 PSM — completing all **8/8 REV WIC 2026 5G technical KPIs**.
+- **AI-M5 v3 Real NumPy `rFFT` Vibration Spectrum & Page-CUSUM Charts (`anomaly.py`, `equipment/page.tsx`):** Real frequency-domain harmonic decomposition + live CUSUM drift curves per heavy machine.
+- **Collapsible 3D Twin Controls & RF Color Legend (`/demo`, `/projects/[id]/digital-twin`).**
+
+### Fixed (Real Visual/Layout Bugs Caught by Live Chrome Screenshot Audit)
+- **Fixed Invisible Landing Hero Overlay (`apps/web/src/app/page.tsx`):** Positioned `<ConstructionTwinScene>` with `className="absolute inset-0 h-full w-full"` inside the sticky hero container so the heroic H1 headline, CTA buttons, and all 4 scrollytelling chapter overlays render visibly above the 3D scene instead of being pushed below `overflow-hidden`.
+- **Fixed Floating Chapter Rail Overlapping Content Sections (`apps/web/src/app/page.tsx`):** Scoped the right-side chapter rail (`absolute` inside sticky hero instead of `fixed`) so it scrolls cleanly out of view below the 3D journey.
+- **Fixed Oversized Foreground 3D Billboard Labels (`ConstructionTwinScene.tsx`):** Compacted `BillboardLabel` scale (`0.92x`) & truncation so foreground marker badges never collide with the right Asset Inspector card.
+- **Cleaned Raw Markdown Backticks in JSX Prose (`page.tsx`, `network/page.tsx`).**
+
 ## [1.4.0-real] — 2026-12-30
 
 ### Added (Real Neural ONNX CV, 3GPP Vietnam 5G RF Physics, 4D Timeline & Real Chrome E2E)

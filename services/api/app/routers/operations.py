@@ -45,6 +45,7 @@ from app.schemas.common import (
 from app.services.anomaly import score_equipment_telemetry
 from app.services.cv_detector import get_cv_runtime_status, run_real_frame_detection
 from app.services.fusion import fuse_asset_observation
+from app.services.handover_5g import compute_iot_energy_budget, simulate_5g_walk_handover
 from app.services.network_optimizer import (
     NetworkState,
     allocate_5g_slices,
@@ -796,6 +797,26 @@ def get_network_rf_point(
         "point": [x, y, z],
         **compute_3gpp_uma_link((x, y, z), band_key=band_key),
     }
+
+
+@router.get("/network/handover-walk")
+def get_network_handover_walk(
+    seed: int = 42,
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return simulate_5g_walk_handover(seed=seed, n_steps=80)
+
+
+@router.get("/network/energy-budget")
+def get_network_energy_budget(
+    sensor_interval_s: float = 5.0,
+    delta_suppression_pct: float = 72.0,
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return compute_iot_energy_budget(
+        sensor_interval_s=min(max(sensor_interval_s, 1.0), 60.0),
+        delta_suppression_pct=min(max(delta_suppression_pct, 0.0), 92.0),
+    )
 
 
 @router.get("/reports/{report_id}/download")

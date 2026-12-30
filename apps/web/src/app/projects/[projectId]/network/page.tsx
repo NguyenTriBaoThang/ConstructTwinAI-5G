@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { Activity, Gauge, Radio, Signal, Sliders, Zap } from "lucide-react";
+import { Activity, BatteryCharging, Gauge, Navigation, Radio, Signal, Sliders, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, PageHeader } from "@/components/ui/Primitives";
 import { apiFetch, getApiBase, getStoredTokens } from "@/lib/api";
@@ -25,6 +25,8 @@ export default function ProjectNetworkPage() {
   const [mmtcNodes, setMmtcNodes] = useState(120);
   const [rfBand, setRfBand] = useState("VNPT_N78_3750");
   const [rfElev, setRfElev] = useState(1.8);
+  const [iotInterval, setIotInterval] = useState(5);
+  const [deltaPct, setDeltaPct] = useState(72);
 
   const { data: measurements = [] } = useQuery({ queryKey: ["network", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/network`) });
   const { data: imt } = useQuery({ queryKey: ["imt2020", projectId], queryFn: () => apiFetch<any>(`/projects/${projectId}/network/imt2020-matrix`) });
@@ -39,6 +41,14 @@ export default function ProjectNetworkPage() {
   const { data: rfMap } = useQuery({
     queryKey: ["rf-map", projectId, rfBand, rfElev],
     queryFn: () => apiFetch<any>(`/projects/${projectId}/network/rf-map?band_key=${rfBand}&elevation_m=${rfElev}`),
+  });
+  const { data: walkHo } = useQuery({
+    queryKey: ["handover-walk", projectId],
+    queryFn: () => apiFetch<any>(`/projects/${projectId}/network/handover-walk?seed=42`),
+  });
+  const { data: energy } = useQuery({
+    queryKey: ["energy-budget", projectId, iotInterval, deltaPct],
+    queryFn: () => apiFetch<any>(`/projects/${projectId}/network/energy-budget?sensor_interval_s=${iotInterval}&delta_suppression_pct=${deltaPct}`),
   });
   const sliceMut = useMutation({
     mutationFn: () =>
@@ -352,7 +362,7 @@ export default function ProjectNetworkPage() {
                 <h2 className="font-display text-sm font-semibold text-white">3GPP TR 38.901 Vietnam 5G Spectrum Propagation Workbench</h2>
                 <Badge status="SIMULATED">3GPP_SIMULATED</Badge>
               </div>
-              <p className="text-[11px] text-slate-400">{rfMap.standard} • Ray-box RC shear-core blockage (`CT-CORE`) & floor-slab attenuation</p>
+              <p className="text-[11px] text-slate-400">{rfMap.standard} • Ray-box RC shear-core blockage (<code>CT-CORE</code>) &amp; floor-slab attenuation</p>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <select value={rfBand} onChange={(e) => setRfBand(e.target.value)} className="rounded-lg border border-navy-700 bg-navy-900 px-2.5 py-1.5 text-xs">
@@ -407,6 +417,88 @@ export default function ProjectNetworkPage() {
           </div>
         </Card>
       )}
+
+      {/* 3GPP TS 38.331 5G Mobility Handover & Rel-17 IoT Energy Lab (8/8 REV WIC KPIs) */}
+      <div className="grid gap-5 lg:grid-cols-3 mb-6">
+        {walkHo && (
+          <Card className="lg:col-span-2 space-y-4 border-cyan-500/30">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Navigation className="h-4 w-4 text-cyan-400" />
+                  <h2 className="font-display text-sm font-semibold text-white">3GPP TS 38.331 5G Mobility Walk-Test &amp; Dual-Connectivity</h2>
+                  <Badge status="SIMULATED">3GPP_SIMULATED</Badge>
+                </div>
+                <p className="text-[11px] text-slate-400">80-step 3D Saigon Tech Tower route (Gate → West Scaffold → Deep Floor-2 Core → Level 6 → Crane Cab)</p>
+              </div>
+            </div>
+
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={walkHo.proposed_trajectory}>
+                  <XAxis dataKey="step" stroke="#94a3b8" fontSize={10} />
+                  <YAxis stroke="#94a3b8" fontSize={10} unit="dB" />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b1324", borderColor: "#192844", color: "#fff", fontSize: 11 }} />
+                  <Legend />
+                  <Line type="monotone" dataKey="n78_sinr_db" name="VNPT n78 (3.75GHz)" stroke="#06B6D4" strokeWidth={1.8} dot={false} />
+                  <Line type="monotone" dataKey="n41_sinr_db" name="Viettel n41 (2.55GHz)" stroke="#F59E0B" strokeWidth={1.6} dot={false} />
+                  <Line type="monotone" dataKey="n28_sinr_db" name="Viettel n28 (700MHz)" stroke="#10B981" strokeWidth={1.6} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px]">
+                <thead className="border-b border-navy-700 text-slate-400 uppercase">
+                  <tr><th className="py-1.5 pr-2">Mobility Strategy</th><th className="py-1.5 pr-2">Mean UL</th><th className="py-1.5 pr-2">Mean AoI</th><th className="py-1.5 pr-2">HO / Ping-Pong</th><th className="py-1.5">Outage</th></tr>
+                </thead>
+                <tbody className="divide-y divide-navy-700/60">
+                  {walkHo.summary.map((s: any) => (
+                    <tr key={s.strategy} className={s.strategy === "PROPOSED_5G_DC_LYAPUNOV" ? "bg-emerald-500/10" : ""}>
+                      <td className="py-1.5 pr-2 font-mono text-cyan-300">{s.strategy}</td>
+                      <td className="py-1.5 pr-2 font-mono text-emerald-300">{s.mean_ul_mbps} Mbps</td>
+                      <td className="py-1.5 pr-2 font-mono">{s.mean_aoi_ms} ms</td>
+                      <td className="py-1.5 pr-2 font-mono">{s.handovers} / <span className={s.ping_pong_count > 0 ? "text-red-400" : "text-emerald-300"}>{s.ping_pong_count}</span></td>
+                      <td className="py-1.5 font-mono">{s.outage_pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+        {energy && (
+          <Card className="space-y-4 border-emerald-500/30">
+            <div>
+              <div className="flex items-center gap-2">
+                <BatteryCharging className="h-4 w-4 text-emerald-400" />
+                <h2 className="font-display text-sm font-semibold text-white">3GPP Rel-17 IoT Energy Budget</h2>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-400">5000 mAh / 3.7 V sensor node ({energy.data_mode})</p>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <label className="block"><div className="flex justify-between"><span>Telemetry Interval</span><span className="font-mono text-cyan-300">{iotInterval}s</span></div><input type="range" min={1} max={30} step={1} value={iotInterval} onChange={(e) => setIotInterval(parseInt(e.target.value, 10))} className="w-full accent-cyan-400" /></label>
+              <label className="block"><div className="flex justify-between"><span>AI-M6 Delta Suppression</span><span className="font-mono text-emerald-300">-{deltaPct}%</span></div><input type="range" min={0} max={90} step={2} value={deltaPct} onChange={(e) => setDeltaPct(parseInt(e.target.value, 10))} className="w-full accent-emerald-400" /></label>
+            </div>
+            <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-center">
+              <div className="text-[10px] uppercase tracking-wider text-emerald-300">Power Saving vs Fixed Periodic MQTT</div>
+              <div className="font-display text-2xl font-bold text-white">-{energy.power_saving_vs_fixed_pct}%</div>
+            </div>
+            <div className="space-y-2 text-[11px]">
+              {energy.modes.map((m: any) => (
+                <div key={m.mode} className={`rounded-lg border p-2.5 ${m.mode === "AI_M6_DELTA_EDRX_PSM" ? "border-emerald-500/45 bg-emerald-500/10" : "border-navy-700 bg-navy-900/70"}`}>
+                  <div className="font-medium text-white">{m.label}</div>
+                  <div className="mt-1 flex justify-between font-mono text-slate-300">
+                    <span>{m.avg_power_mw} mW</span>
+                    <strong className={m.mode === "AI_M6_DELTA_EDRX_PSM" ? "text-emerald-300" : "text-slate-200"}>{m.battery_life_days} days</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+      </div>
 
       {ablData?.ablation && imt && (
         <Card className="overflow-x-auto">

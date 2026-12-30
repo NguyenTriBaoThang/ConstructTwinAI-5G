@@ -1,6 +1,6 @@
 # ConstructTwinAI-5G — Honest Project Status Matrix
 
-Last updated: `2026-12-30` (v1.4.0-real)
+Last updated: `2026-12-30` (v1.5.0-real)
 
 Status labels:
 - **IMPLEMENTED** — Real working code in repository.
@@ -17,20 +17,20 @@ Status labels:
 | Authentication (Argon2id, JWT rotation, TOTP MFA, lockout) | `TESTED` | Implemented in `services/api/app/core/security.py` & `routers/auth.py`; pytest verified |
 | RBAC (10 roles) & Multi-Tenant Isolation | `TESTED` | Enforced on backend endpoints + automated cross-tenant rejection test |
 | Realistic PBR 3D GLB Construction Site Assets | `IMPLEMENTED` | 6 multi-part GLB assets (31,728 tris, 1.25 MB, embedded PBR textures) generated reproducibly |
-| Interactive 3D Digital Twin Viewer (R3F) | `TESTED` | Floor isolation, exploded view, **4D schedule timeline (M1–M6)**, **3D 3GPP 5G RF SINR heatmap**, section cut, GPU billboard markers (0 DOM portal errors), zones, measure, GLB import, live WS sync |
+| Interactive 3D Digital Twin Viewer (R3F) | `TESTED` | Floor isolation, exploded view, **4D schedule (M1–M6)**, **3D 3GPP 5G RF SINR heatmap**, **3D 5G Mobility Walk-Test path**, collapsible HUD, compact GPU billboard markers, section cut, live WS sync |
 | Public Landing Page (`/`) & Live Demo (`/demo`) | `IMPLEMENTED` | Cinematic 3D hero, bilingual VI/EN switcher, reduced-motion accessibility |
 | All 31 Application Routes (Next.js App Router) | `IMPLEMENTED` | Public, Dashboard, Project Ops, Research Center, and Admin consoles |
 | BIM/IFC Upload & Real Parser | `TESTED` | Real ISO 10303-21 `.ifc` STEP parser (`ifc_parser.py`, auto-delegates to `IfcOpenShell` if installed) + SHA-256 verification + `sample_saigon_tower.ifc` |
 | Construction Progress & WBS | `TESTED` | Component-weighted formula + engineer verify workflow synced to Digital Twin |
-| AI-M1 Real Neural CV Inference (Webcam/Photo) | `TESTED` / `EXPERIMENTAL` | Real **ONNX Runtime (`1.32.0`) Megvii YOLOX-Nano (Apache-2.0)** neural CNN (~36 ms CPU warmed, 80 COCO classes) + auto-loads SH17 `*.pt`/`*_sh17.onnx` + OpenCV HOG fallback (`cv_detector.py`); zero fabricated PPE metrics |
+| AI-M1 Real Neural PPE Detection (Webcam/Photo) | `TESTED` / `EXPERIMENTAL` | Real **ONNX Runtime (`1.32.0`) Construction-PPE YOLOv8n (`CC-BY-4.0`, 10 classes: Hardhat, Safety Vest, Person, Machinery, Vehicle)** + spatial helmet/vest compliance + YOLOX-Nano fallback (`cv_detector.py`); upstream publishes no held-out mAP (Safety Officer verification required) |
 | Real 5G/4G/Wi-Fi Browser Probe (`MEASURED`) | `TESTED` | Real echo ping/upload/download measuring RTT, jitter, loss, UL/DL Mbps (`probe-record` saves `mode: MEASURED` feeding `LYAPUNOV_SEMANTIC`) |
 | Offline Store-and-Forward Queue | `TESTED` | Real `localStorage` offline buffer + reconnect flush with idempotency dedup + `OUTAGE_BLACKOUT` trace proof (`100%` recovery vs drops on baselines) |
 | Real CSV Telemetry Import | `TESTED` | `POST /telemetry/import-csv` parses SD-card logger dumps + `AI-M7` dedup + `sample_telemetry_import.csv` |
 | AI-M2 Tracking & Restricted Zones | `TESTED` | `ByteTrackLite` 2-stage Kalman tracker (recovers occluded low-score detections) + `TemporalAlertDebouncer` + ray-casting polygon intrusion |
 | AI-M3 Real Visual Change Detection & WBS | `TESTED` | Real OpenCV ORB + RANSAC Homography Before/After photo change heatmap (`visual_change.py`) + engineer-verified component progress weights |
 | AI-M4 3D Reconstruction / Gaussian Splatting | `PLANNED` | Documented module only; scale/RMSE validation required |
-| AI-M5 Equipment Anomaly Detection | `TESTED` | Ensemble `IsolationForest + Robust MAD + Page-CUSUM` drift + conformal-style empirical tail p-value (no RUL claims) |
-| AI-M6 v4 Lyapunov + KKT Slicer + 3GPP Vietnam 5G RF | `TESTED` / `SIMULATED` | Drift-Plus-Penalty + `AoI` + KKT multi-slice allocator + 20-seed Wilcoxon (`p < 0.001 ***`) + **3GPP TR 38.901 UMa / TS 38.214 Vietnam `n78`/`n41`/`n28` RF engine** (`3GPP_SIMULATED`) + real `MEASURED` browser probe |
+| AI-M5 Equipment Anomaly & rFFT Spectral Diagnostics | `TESTED` | Ensemble `IsolationForest + Robust MAD + Page-CUSUM` drift + **real NumPy `rFFT` vibration spectrum** + empirical p-value (no RUL claims) |
+| AI-M6 v5 Lyapunov + KKT + 3GPP RF/Handover & Rel-17 Energy | `TESTED` / `SIMULATED` | Covers **all 8/8 REV WIC 2026 5G KPIs**: 20-seed Wilcoxon (`p < 0.001 ***`), 3GPP TR 38.901 Vietnam `n78`/`n41`/`n28` RF, **3GPP TS 38.331 5G DC Walk-Test (`0%` outage, `0` ping-pongs)**, **Rel-17 eDRX/PSM energy (`-77.9%` mW)** + real `MEASURED` browser probe |
 | Live WebSocket 3D Twin Sync + Headless Chrome E2E Audit | `TESTED` | Post-commit thread-safe WS push + measured sync latency (ms) + `verify_live_demo.py` + **`tests/e2e/browser_audit.py` (real Chrome/Playwright E2E)** |
 | Literature Review & `#cong-nghe-5g` Dossier | `IMPLEMENTED` | 8 verified Q1/Q2/A* citations (`research/literature-review/LITERATURE_REVIEW.md`) + `docs/competition/REV_WIC_2026_5G_DEEP_DIVE.md` |
 | AI-M7 Digital Twin State Fusion | `TESTED` | Idempotency dedup, out-of-order check, reliability weighting, staleness flags |

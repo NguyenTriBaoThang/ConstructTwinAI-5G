@@ -1,0 +1,26 @@
+{
+  "model": "Construction-PPE-YOLOv8n",
+  "file": "construction_ppe_yolov8n.onnx",
+  "source_url": "https://huggingface.co/mancalazure/construction-ppe-safety/resolve/main/best.onnx",
+  "license": "CC-BY-4.0 (mancalazure/construction-ppe-safety)",
+  "input_size": [
+    640,
+    640
+  ],
+  "classes": [
+    "Hardhat",
+    "Mask",
+    "NO-Hardhat",
+    "NO-Mask",
+    "NO-Safety Vest",
+    "Person",
+    "Safety Cone",
+    "Safety Vest",
+    "machinery",
+    "vehicle"
+  ],
+  "dataset": "Roboflow construction-site-safety v28 (10 classes; upstream reports no held-out mAP \u2014 human review required)",
+  "bytes": 12245828,
+  "sha256": "1d5f3cf69883e89ba6e2b3836a0b21623044e9a682f1f00dfbacac97b99baf94",
+  "downloaded_at": "2026-12-30T16:54:44.067971+00:00"
+}

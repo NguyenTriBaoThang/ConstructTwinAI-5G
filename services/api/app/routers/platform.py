@@ -32,6 +32,7 @@ from app.models.entities import (
 )
 from app.schemas.common import AssistantQueryRequest
 from app.services.cv_detector import get_cv_runtime_status
+from app.services.handover_5g import compute_iot_energy_budget, simulate_5g_walk_handover
 from app.services.mqtt_bridge import mqtt_bridge
 from app.services.network_optimizer import (
     NetworkState,
@@ -207,6 +208,19 @@ def get_public_slice_preview(total_uplink_mbps: float = 12.0, mmtc_sensors: int 
 @router.get("/ai/rf-map")
 def get_public_rf_map(band_key: str = "VNPT_N78_3750", elevation_m: float = 1.8):
     return generate_site_rf_heatmap(band_key=band_key, elevation_m=min(max(elevation_m, 1.5), 25.0))
+
+
+@router.get("/ai/handover-walk")
+def get_public_handover_walk(seed: int = 42):
+    return simulate_5g_walk_handover(seed=seed, n_steps=80)
+
+
+@router.get("/ai/energy-budget")
+def get_public_energy_budget(sensor_interval_s: float = 5.0, delta_suppression_pct: float = 72.0):
+    return compute_iot_energy_budget(
+        sensor_interval_s=min(max(sensor_interval_s, 1.0), 60.0),
+        delta_suppression_pct=min(max(delta_suppression_pct, 0.0), 92.0),
+    )
 
 
 @router.post("/assistant/query")

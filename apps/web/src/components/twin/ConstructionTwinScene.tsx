@@ -33,6 +33,18 @@ export interface RfHeatmapCell {
   quality: "EXCELLENT" | "GOOD" | "DEGRADED" | "SHADOW_FALLBACK" | string;
 }
 
+export interface WalkTestPoint {
+  step: number;
+  x: number;
+  y: number;
+  z: number;
+  zone: string;
+  active_band: string;
+  sinr_db: number;
+  ul_mbps: number;
+  aoi_ms: number;
+}
+
 export interface CameraPreset {
   id: string;
   label: string;
@@ -73,6 +85,8 @@ export interface TwinSceneProps {
   showRfHeatmap?: boolean;
   rfCells?: RfHeatmapCell[];
   rfElevation?: number;
+  showWalkTest?: boolean;
+  walkPoints?: WalkTestPoint[];
   heatmap?: boolean;
   timeOfDay?: "day" | "dusk" | "night";
   measureMode?: boolean;
@@ -125,45 +139,43 @@ function resolveCanonicalCode(node: THREE.Object3D): string | null {
  * `@react-three/drei` `<Html>` unmount `removeChild` exceptions!).
  */
 function BillboardLabel({ text, color, position }: { text: string; color: string; position: [number, number, number] }) {
+  const shortText = text.length > 22 ? `${text.slice(0, 20)}…` : text;
   const { texture, aspect } = useMemo(() => {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
-    const font = "600 22px Inter, system-ui, sans-serif";
-    let w = 260;
+    const font = "600 18px Inter, system-ui, sans-serif";
+    let w = 200;
     if (ctx) {
       ctx.font = font;
-      w = Math.min(540, Math.max(150, Math.ceil(ctx.measureText(text).width) + 52));
+      w = Math.min(380, Math.max(124, Math.ceil(ctx.measureText(shortText).width) + 42));
     }
-    const h = 44;
+    const h = 36;
     canvas.width = w;
     canvas.height = h;
     if (ctx) {
-      // Rounded dark glass badge
       ctx.fillStyle = "rgba(7, 16, 31, 0.92)";
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(2, 2, w - 4, h - 4, 10);
+      ctx.roundRect(2, 2, w - 4, h - 4, 8);
       ctx.fill();
       ctx.stroke();
 
-      // Status dot
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(20, h / 2, 6, 0, Math.PI * 2);
+      ctx.arc(16, h / 2, 5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Label text
       ctx.font = font;
       ctx.fillStyle = "#F1F5F9";
       ctx.textBaseline = "middle";
-      ctx.fillText(text, 34, h / 2 + 1);
+      ctx.fillText(shortText, 28, h / 2 + 1);
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.minFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     return { texture: tex, aspect: w / h };
-  }, [text, color]);
+  }, [shortText, color]);
 
   useEffect(() => {
     return () => {
@@ -172,9 +184,71 @@ function BillboardLabel({ text, color, position }: { text: string; color: string
   }, [texture]);
 
   return (
-    <sprite position={position} scale={[aspect * 1.45, 1.45, 1]}>
+    <sprite position={position} scale={[aspect * 0.92, 0.92, 1]}>
       <spriteMaterial map={texture} transparent depthTest={false} />
     </sprite>
+  );
+}
+
+/**
+ * 3D 3GPP TS 38.331 Mobile Inspector Walk-Test Trajectory + Animated 5G UE Beacon
+ * Color-coded by active 5G band: Cyan = n78, Amber = n41, Emerald = n28, Red = Outage
+ */
+function WalkTestTrajectory3D({ points, reducedMotion }: { points: WalkTestPoint[]; reducedMotion: boolean }) {
+  const ueRef = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+
+  const segments = useMemo(() => {
+    const segs: { pts: [number, number, number][]; color: string }[] = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const col =
+        a.active_band === "VNPT_N78_3750"
+          ? "#06B6D4"
+          : a.active_band === "VIETTEL_N41_2550"
+            ? "#F59E0B"
+            : a.active_band === "VIETTEL_N28_700"
+              ? "#10B981"
+              : "#EF4444";
+      segs.push({
+        pts: [
+          [a.x, a.y + 0.6, a.z],
+          [b.x, b.y + 0.6, b.z],
+        ],
+        color: col,
+      });
+    }
+    return segs;
+  }, [points]);
+
+  useFrame((state) => {
+    if (!points.length || !ueRef.current) return;
+    const idx = reducedMotion ? Math.floor(points.length * 0.45) : Math.floor((state.clock.elapsedTime * 6.5) % points.length);
+    const p = points[idx];
+    ueRef.current.position.set(p.x, p.y + 1.15, p.z);
+    if (ringRef.current) {
+      ringRef.current.position.set(p.x, p.y + 0.65, p.z);
+      const s = 1 + (Math.sin(state.clock.elapsedTime * 4) * 0.5 + 0.5) * 0.7;
+      ringRef.current.scale.set(s, s, 1);
+    }
+  });
+
+  if (!points.length) return null;
+  return (
+    <group>
+      {segments.map((s, idx) => (
+        <Line key={idx} points={s.pts} color={s.color} lineWidth={3} transparent opacity={0.9} />
+      ))}
+      <mesh ref={ueRef} position={[points[0].x, points[0].y + 1.15, points[0].z]}>
+        <octahedronGeometry args={[0.75, 0]} />
+        <meshStandardMaterial color="#22D3EE" emissive="#22D3EE" emissiveIntensity={1.9} />
+      </mesh>
+      <mesh ref={ringRef} position={[points[0].x, points[0].y + 0.65, points[0].z]} rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.85, 1.15, 24]} />
+        <meshBasicMaterial color="#F59E0B" transparent opacity={0.85} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
   );
 }
 
@@ -543,6 +617,8 @@ export function ConstructionTwinScene({
   showRfHeatmap = false,
   rfCells = [],
   rfElevation = 1.8,
+  showWalkTest = false,
+  walkPoints = [],
   heatmap = false,
   timeOfDay = "dusk",
   measureMode = false,
@@ -640,6 +716,7 @@ export function ConstructionTwinScene({
           {showZones && <SafetyZones />}
           {show5gLinks && <FiveGPacketFlowArcs reducedMotion={reducedMotion} />}
           {showRfHeatmap && rfCells.length > 0 && <RfHeatmapOverlay cells={rfCells} elevation={rfElevation} />}
+          {showWalkTest && walkPoints.length > 0 && <WalkTestTrajectory3D points={walkPoints} reducedMotion={reducedMotion} />}
 
           {showMarkers &&
             markers.map((m) => {

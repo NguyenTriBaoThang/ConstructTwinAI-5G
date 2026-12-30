@@ -68,11 +68,13 @@ def main() -> int:
         page.on("response", on_response)
 
         # 1. Landing Page + Scrollytelling + Live KKT Sandbox
-        print("\n=== 1. LANDING PAGE (/) ===")
+        print("\n=== 1. LANDING PAGE (/) ===", flush=True)
         page.goto(f"{WEB}/", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1200)
-        h1 = page.locator("h1").first.inner_text()
-        ok("ConstructTwinAI" in h1, "Hero H1 renders", h1.replace("\n", " "))
+        h1_loc = page.locator("h1").first
+        h1 = h1_loc.inner_text()
+        h1_box = h1_loc.bounding_box()
+        ok("ConstructTwinAI" in h1 and h1_box is not None and 0 < h1_box["y"] < 700, "Hero H1 renders inside visible viewport", f"{h1.replace(chr(10), ' ')} y={h1_box['y'] if h1_box else None}")
         canvas_count = page.locator("canvas").count()
         ok(canvas_count >= 1, "Hero 3D WebGL canvas mounted", f"count={canvas_count}")
         # Scroll to bottom to verify KKT sandbox loaded live data
@@ -81,7 +83,7 @@ def main() -> int:
         has_kkt = page.locator("text=CAM-CRANE-01").count() > 0
         ok(has_kkt, "Live KKT 5G multi-slice sandbox rendered on /")
 
-        # 2. Public 3D Demo (/demo) + 4D Timeline + 3GPP RF Map
+        # 2. Public 3D Demo (/demo) + 4D Timeline + 3GPP RF Map + 5G Walk-Test
         print("\n=== 2. PUBLIC 3D DEMO (/demo) ===", flush=True)
         page.goto(f"{WEB}/demo", wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1000)
@@ -91,6 +93,9 @@ def main() -> int:
         page.locator("button", has_text="3GPP 5G RF Map").click()
         page.wait_for_selector("text=Mean SINR:", timeout=10000)
         ok(page.locator("text=Mean SINR:").count() > 0, "3D 3GPP Vietnam 5G RF Map loads on /demo")
+        page.locator("button", has_text="5G Walk-Test").click()
+        page.wait_for_selector("text=3GPP TS 38.331 5G DC Walk-Test", timeout=10000)
+        ok(page.locator("text=3GPP TS 38.331 5G DC Walk-Test").count() > 0, "3D 5G Mobility Walk-Test loads on /demo")
         ok(page.locator("text=Saigon Tech Tower").count() > 0, "/demo HUD interactive controls work")
 
         # 3. Login + Dashboard + Project Discovery
@@ -124,6 +129,8 @@ def main() -> int:
         page.goto(f"{WEB}/projects/{pid}/network", wait_until="networkidle", timeout=30000)
         page.wait_for_selector("text=3GPP TR 38.901 Vietnam 5G Spectrum", timeout=15000)
         ok(page.locator("text=3GPP TR 38.901 Vietnam 5G Spectrum").count() > 0, "3GPP TR 38.901 Vietnam 5G RF Workbench rendered")
+        ok(page.locator("text=3GPP TS 38.331 5G Mobility Walk-Test").count() > 0, "3GPP TS 38.331 5G Mobility Handover Lab rendered")
+        ok(page.locator("text=3GPP Rel-17 IoT Energy Budget").count() > 0, "3GPP Rel-17 IoT Energy Calculator rendered")
         page.locator("button", has_text="Run Real Link Probe").click()
         page.wait_for_selector("text=Real RTT:", timeout=15000)
         ok(page.locator("text=Real RTT:").count() > 0, "Real Browser-to-Server Link Probe succeeded")

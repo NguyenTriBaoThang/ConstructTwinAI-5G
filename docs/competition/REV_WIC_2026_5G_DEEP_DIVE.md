@@ -56,7 +56,25 @@ Evaluated over exact Saigon Tech Tower 3D AABB geometry (rooftop gNB at `(2.2, 2
 
 **Key Engineering Finding (`3GPP_SIMULATED`):** Mid-band C-band 5G (`n78`, 100 MHz) delivers high outdoor eMBB uplink (`~19.9 Mbps/UE` on cranes/gates) but suffers severe deep-shadow attenuation behind reinforced-concrete shear cores and multi-slab interiors (`-5.8` to `-6.6 dB`). Pairing **C-band `n78`/`n41`** outdoors with **low-band `n28`/4G fallback + AI-M6 Lyapunov semantic transmission & Store-and-Forward** eliminates safety blind spots on Vietnamese high-rise construction sites.
 
-## 5. Fallback & Continuity Plan (No Single Point of Failure)
+## 5. 3GPP TS 38.331 5G Mobility Walk-Test & Rel-17 IoT Energy Budget (All 8/8 REV WIC KPIs)
+
+Source: [`research/results/handover_5g_walk_simulated.json`](../../research/results/handover_5g_walk_simulated.json) & [`services/api/app/services/handover_5g.py`](../../services/api/app/services/handover_5g.py)
+
+Evaluated along an 80-step 3D mobile inspector trajectory (South Gate → West Scaffold → Deep Floor-2 Concrete Core → Level-6 Deck → Tower Crane Cab) with 3GPP TR 38.901 correlated AR(1) shadow fading (`3GPP_SIMULATED`):
+
+| Mobility Strategy | Mean UL | Mean AoI | p95 AoI | Handovers | Ping-Pong | Outage % | Continuity |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `SINGLE_N78_ONLY` | 15.61 Mbps | 89.6 ms | 91.4 ms | 0 | 0 | **2.50%** | 97.50% |
+| `NAIVE_BEST_RSRP` | 13.95 Mbps | 73.2 ms | 139.5 ms | 15 | **6** | 0.00% | 100.00% |
+| `EVENT_A3_HYSTERESIS` | 15.57 Mbps | 59.6 ms | 79.6 ms | 2 | 0 | 0.00% | 100.00% |
+| **`PROPOSED_5G_DC_LYAPUNOV`** | **19.83 Mbps** | **48.9 ms** | **60.2 ms** | **2** | **0** | **0.00%** | **100.00%** |
+
+**3GPP Rel-17 IoT Energy Budget (`5000 mAh / 3.7 V`, `SIMULATED_POWER_MODEL`):**
+- Always-On Radio: `505.98 mW` (`1.5 days`)
+- Fixed Periodic MQTT (5s, Light Sleep): `45.56 mW` (`16.9 days`)
+- **`AI_M6_DELTA_EDRX_PSM` (-72% mMTC delta + Rel-17 PSM):** **`10.09 mW`** (**`-77.9%` power saving**, **`76.4 days / 2.5 months`** battery life).
+
+## 6. Fallback & Continuity Plan (No Single Point of Failure)
 
 1. Primary: 5G CPE/Router uplink (when available)
 2. Failover 1: 4G LTE outdoor modem
