@@ -697,7 +697,7 @@ async def probe_upload(request: Request, ctx=Depends(require_project_permission(
 
 
 @router.post("/network/probe-record", status_code=201)
-def record_real_probe(payload: RealProbeRecord, ctx=Depends(require_project_permission("network:read")), db: Session = Depends(get_db)):
+def record_real_probe(payload: RealProbeRecord, request: Request, ctx=Depends(require_project_permission("network:read")), db: Session = Depends(get_db)):
     user, proj, _r = ctx
     # Feed REAL measured RTT/uplink/jitter straight into LYAPUNOV_SEMANTIC!
     st = NetworkState(
@@ -725,7 +725,7 @@ def record_real_probe(payload: RealProbeRecord, ctx=Depends(require_project_perm
         stream_fps=decision["video_fps"],
     )
     db.add(m)
-    record_audit(db, "REAL_NETWORK_PROBE_RECORDED", "network_measurement", m.id, user.id, proj.organization_id, proj.id, details={"rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps})
+    record_audit(db, "REAL_NETWORK_PROBE_RECORDED", "network_measurement", m.id, user.id, proj.organization_id, proj.id, ip_address=request.client.host if request.client else None, details={"rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps})
     db.commit()
     return {"id": m.id, "mode": "MEASURED", "rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps, "jitter_ms": m.jitter_ms, "lyapunov_decision": decision}
 
@@ -746,7 +746,7 @@ def list_reports(ctx=Depends(require_project_permission("reports:read")), db: Se
 
 
 @router.post("/reports", status_code=201)
-def create_report(payload: ReportCreateRequest, ctx=Depends(require_project_permission("reports:export")), db: Session = Depends(get_db)):
+def create_report(payload: ReportCreateRequest, request: Request, ctx=Depends(require_project_permission("reports:export")), db: Session = Depends(get_db)):
     user, proj, _r = ctx
     tasks = db.execute(select(ConstructionTask).where(ConstructionTask.project_id == proj.id)).scalars().all()
     incidents = db.execute(select(SafetyIncident).where(SafetyIncident.project_id == proj.id)).scalars().all()
@@ -766,7 +766,7 @@ def create_report(payload: ReportCreateRequest, ctx=Depends(require_project_perm
         file_format=payload.file_format, generated_by=user.id, summary_json=summary,
     )
     db.add(rep)
-    record_audit(db, "REPORT_GENERATED", "report", rep.id, user.id, proj.organization_id, proj.id, details={"format": payload.file_format})
+    record_audit(db, "REPORT_GENERATED", "report", rep.id, user.id, proj.organization_id, proj.id, ip_address=request.client.host if request.client else None, details={"format": payload.file_format})
     db.commit()
     return {"id": rep.id, "title": rep.title, "file_format": rep.file_format, "summary": summary}
 

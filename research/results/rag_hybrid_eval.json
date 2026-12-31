@@ -1,0 +1,18 @@
+{
+  "data_mode": "CONTROLLED_EVALUATION",
+  "benchmark_queries": 8,
+  "includes_unaccented_vietnamese": true,
+  "plain_tfidf_baseline": {
+    "recall_at_1": 0.75,
+    "recall_at_3": 0.75,
+    "mrr": 0.75
+  },
+  "proposed_hybrid_bm25_char_rrf": {
+    "recall_at_1": 0.875,
+    "recall_at_3": 1.0,
+    "mrr": 0.9375
+  },
+  "prompt_injection_block_rate": 1.0,
+  "cross_tenant_leakage_rate": 0.0,
+  "note": "Evaluated on ConstructTwinAI-5G bilingual VI/EN & unaccented benchmark queries; RBAC scoping prevents cross-tenant document access prior to retrieval."
+}

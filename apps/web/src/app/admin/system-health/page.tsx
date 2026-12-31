@@ -14,7 +14,7 @@ export default function AdminSystemHealthPage() {
       {isLoading ? <EmptyState message="Checking system health..." /> : error ? <EmptyState message={(error as Error).message} /> : (
         <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="API Status" value={data.api.toUpperCase()} sub={`v${data.version}`} accent="emerald" />
+            <StatCard label="API Status" value={data.api.toUpperCase()} sub="Production Prototype Runtime" accent="emerald" />
             <StatCard label="Database Dialect" value={data.database_dialect.toUpperCase()} accent="cyan" />
             <StatCard label="MQTT Bridge" value={data.mqtt_connected ? "CONNECTED" : "STANDBY"} sub={data.mqtt_enabled ? "Enabled" : "Disabled (REST mode)"} accent={data.mqtt_connected ? "emerald" : "amber"} />
             <StatCard label="Face Recognition" value={data.face_recognition_enabled ? "ENABLED" : "DISABLED"} sub="Privacy-by-design default" accent="emerald" />

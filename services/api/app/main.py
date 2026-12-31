@@ -39,7 +39,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ConstructTwinAI-5G API",
-    version="1.6.0-real",
+    version="1.0.0",
     description=(
         "Intelligent Digital Twin Framework for Real-Time Construction Progress Monitoring, "
         "Occupational Safety and Operational Optimization over 5G Networks. "

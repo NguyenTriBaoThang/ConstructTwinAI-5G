@@ -114,8 +114,8 @@ def _upsert_ai_models(db: Session) -> None:
          "Primary REV WIC 2026 contribution covering all 8/8 5G KPIs: 20-seed Wilcoxon (p<0.001), 3GPP Vietnam n78/n41/n28 RF & 3D Walk-Test DC handover, Rel-17 energy (-77.9%), and real MEASURED browser probe."),
         ("AI-M7", "Digital Twin State Fusion Engine", "State Synchronization", "Idempotency + Sequence + Reliability Fusion + Live WS", "TESTED", "MIT",
          "Thread-safe live WebSocket broadcast, duplicate suppression, out-of-order handling, and 120s staleness flags."),
-        ("AI-M8", "Bilingual VI/EN RAG Technical Assistant", "Document Retrieval", "RBAC-scoped TF-IDF cosine retrieval (pgvector upgradeable)", "TESTED", "MIT",
-         "Enforces project RBAC scope prior to retrieval, returns citations, and blocks prompt-injection commands."),
+        ("AI-M8", "Bilingual VI/EN Hybrid BM25 + Char-RRF RAG Assistant", "Document & Live DB Retrieval", "RBAC-scoped BM25Okapi + Char N-Gram RRF + Vietnamese Diacritic Folding", "TESTED", "MIT",
+         "Retrieves authorized project documents and live DB telemetry/progress with citations, supports unaccented Vietnamese, uploads new .txt/.md SOPs, and blocks prompt-injection commands."),
     ]
     for code, name, task, arch, st, lic, notes in model_specs:
         m = db.execute(select(AIModel).where(AIModel.code == code)).scalar_one_or_none()

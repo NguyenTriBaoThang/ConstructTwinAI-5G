@@ -21,7 +21,7 @@ export default function TasksPage() {
             <tbody className="divide-y divide-navy-700/60">
               {tasks.map((t) => (
                 <tr key={t.id} className="hover:bg-navy-800/40">
-                  <td className="px-4 py-3 font-mono text-cyan-400">{t.wbs_code}</td>
+                  <td className="px-4 py-3 font-mono text-cyan-400"><Link href={`/projects/${t.project_id}/progress`} className="hover:underline">{t.wbs_code}</Link></td>
                   <td className="px-4 py-3"><Link href={`/projects/${t.project_id}/progress`} className="hover:underline text-slate-200">{t.project_code}</Link></td>
                   <td className="px-4 py-3 text-white">{t.title}</td>
                   <td className="px-4 py-3 font-mono">{t.weight}</td>

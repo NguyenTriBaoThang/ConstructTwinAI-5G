@@ -30,6 +30,7 @@ from app.models.entities import (
     Camera,
     ConstructionTask,
     Device,
+    Document,
     Floor,
     Organization,
     OrganizationMember,
@@ -413,3 +414,155 @@ async def upload_bim_model(
     record_audit(db, "BIM_UPLOADED", "bim_model", bm.id, user.id, proj.organization_id, proj.id, details={"filename": filename, "sha256": sha256, "parsed_objects": len(parsed_objects), "parser": parser_backend})
     db.commit()
     return {"id": bm.id, "filename": filename, "sha256": sha256, "bytes": len(content), "validation_status": bm.validation_status, "parsed_objects": len(parsed_objects), "parser": parser_backend}
+
+
+@router.get("/projects/{project_id}/documents")
+def list_project_documents(ctx=Depends(require_project_permission("project:read")), db: Session = Depends(get_db)):
+    _u, proj, _r = ctx
+    docs = db.execute(select(Document).where(Document.project_id == proj.id)).scalars().all()
+    return [
+        {
+            "id": d.id,
+            "title": d.title,
+            "doc_type": d.doc_type,
+            "language": d.language,
+            "chars": len(d.content_text or ""),
+            "created_at": d.created_at.isoformat(),
+        }
+        for d in docs
+    ]
+
+
+@router.post("/projects/{project_id}/documents", status_code=201)
+async def upload_project_document(
+    file: UploadFile = File(...),
+    doc_type: str = "SOP",
+    language: str = "vi",
+    ctx=Depends(require_project_permission("project:write")),
+    db: Session = Depends(get_db),
+):
+    user, proj, _r = ctx
+    fname = Path(file.filename or "document.txt").name
+    ext = Path(fname).suffix.lower()
+    if ext not in (".txt", ".md"):
+        raise HTTPException(status_code=400, detail="Only UTF-8 .txt and .md documents are supported for live RAG indexing.")
+    raw = await file.read()
+    if len(raw) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Document exceeds 2 MB limit.")
+    try:
+        text = raw.decode("utf-8-sig").strip()
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="File must be valid UTF-8 text.")
+    if len(text) < 10:
+        raise HTTPException(status_code=400, detail="Document text is too short to index.")
+    doc = Document(
+        organization_id=proj.organization_id,
+        project_id=proj.id,
+        doc_type=doc_type.upper()[:24],
+        language=language[:8],
+        title=Path(fname).stem.replace("_", " ").replace("-", " "),
+        content_text=text,
+    )
+    db.add(doc)
+    db.flush()
+    record_audit(db, "DOCUMENT_INDEXED", "document", doc.id, user.id, proj.organization_id, proj.id, details={"filename": fname, "chars": len(text)})
+    db.commit()
+    return {"id": doc.id, "title": doc.title, "doc_type": doc.doc_type, "chars": len(text)}
+
+
+@router.get("/projects/{project_id}/gis/geojson")
+def export_project_geojson(ctx=Depends(require_project_permission("project:read")), db: Session = Depends(get_db)):
+    """Export real WGS-84 RFC 7946 GeoJSON FeatureCollection mapped from project assets & 3D coordinates."""
+    import math
+
+    _u, proj, _r = ctx
+    lat0 = float(proj.latitude or 10.8505)
+    lon0 = float(proj.longitude or 106.7717)
+    m_per_deg_lat = 111320.0
+    m_per_deg_lon = 111320.0 * math.cos(math.radians(lat0))
+
+    def to_lonlat(x_m: float, z_m: float) -> list[float]:
+        return [round(lon0 + x_m / m_per_deg_lon, 7), round(lat0 - z_m / m_per_deg_lat, 7)]
+
+    def box_poly(cx: float, cz: float, hw: float, hd: float) -> list[list[list[float]]]:
+        return [[
+            to_lonlat(cx - hw, cz - hd),
+            to_lonlat(cx + hw, cz - hd),
+            to_lonlat(cx + hw, cz + hd),
+            to_lonlat(cx - hw, cz + hd),
+            to_lonlat(cx - hw, cz - hd),
+        ]]
+
+    def sector_poly(cx: float, cz: float, radius_m: float, start_deg: float, end_deg: float) -> list[list[list[float]]]:
+        ring = [to_lonlat(cx, cz)]
+        steps = 12
+        for i in range(steps + 1):
+            ang = math.radians(start_deg + (end_deg - start_deg) * (i / steps))
+            ring.append(to_lonlat(cx + math.cos(ang) * radius_m, cz + math.sin(ang) * radius_m))
+        ring.append(to_lonlat(cx, cz))
+        return [ring]
+
+    features: list[dict[str, Any]] = [
+        {
+            "type": "Feature",
+            "properties": {"kind": "site_boundary", "name": f"{proj.name} Perimeter", "code": proj.code},
+            "geometry": {"type": "Polygon", "coordinates": box_poly(0.0, 0.0, 52.0, 34.0)},
+        },
+        {
+            "type": "Feature",
+            "properties": {"kind": "building_extrusion", "name": "Saigon Tech Tower (6F)", "height_m": 24.4, "base_m": 0, "asset_code": "CT-CORE"},
+            "geometry": {"type": "Polygon", "coordinates": box_poly(0.0, 0.0, 12.0, 8.0)},
+        },
+        {
+            "type": "Feature",
+            "properties": {"kind": "building_extrusion", "name": "Site Command Office (2F)", "height_m": 6.4, "base_m": 0, "asset_code": "CT-OFFICE-01"},
+            "geometry": {"type": "Polygon", "coordinates": box_poly(-38.0, -5.1, 6.0, 3.6)},
+        },
+        {
+            "type": "Feature",
+            "properties": {"kind": "hazard_zone", "name": "Crane Swing Exclusion Zone", "risk": "CRITICAL", "color": "#EF4444"},
+            "geometry": {"type": "Polygon", "coordinates": box_poly(-16.5, -11.5, 7.5, 7.5)},
+        },
+        {
+            "type": "Feature",
+            "properties": {"kind": "hazard_zone", "name": "East Excavation Perimeter", "risk": "HIGH", "color": "#F59E0B"},
+            "geometry": {"type": "Polygon", "coordinates": box_poly(36.0, 7.5, 5.75, 5.25)},
+        },
+        {
+            "type": "Feature",
+            "properties": {"kind": "hazard_zone", "name": "West Scaffolding Corridor", "risk": "HIGH", "color": "#F97316"},
+            "geometry": {"type": "Polygon", "coordinates": box_poly(-13.5, 0.0, 1.7, 8.25)},
+        },
+        # 3GPP 5G Rooftop gNB 3-Sector Coverage Cones (120 deg each)
+        {"type": "Feature", "properties": {"kind": "gnb_sector", "name": "5G n78 Sector A (0–120°)", "band": "n78 3.75GHz"}, "geometry": {"type": "Polygon", "coordinates": sector_poly(2.2, 1.8, 46.0, 0, 120)}},
+        {"type": "Feature", "properties": {"kind": "gnb_sector", "name": "5G n78 Sector B (120–240°)", "band": "n78 3.75GHz"}, "geometry": {"type": "Polygon", "coordinates": sector_poly(2.2, 1.8, 46.0, 120, 240)}},
+        {"type": "Feature", "properties": {"kind": "gnb_sector", "name": "5G n78 Sector C (240–360°)", "band": "n78 3.75GHz"}, "geometry": {"type": "Polygon", "coordinates": sector_poly(2.2, 1.8, 46.0, 240, 360)}},
+    ]
+
+    assets = db.execute(select(Asset).where(Asset.project_id == proj.id)).scalars().all()
+    for a in assets:
+        features.append({
+            "type": "Feature",
+            "properties": {
+                "kind": "asset_point",
+                "asset_code": a.asset_code,
+                "name": a.name,
+                "category": a.category,
+                "status": a.status,
+                "completion_pct": a.completion_pct,
+                "elevation_m": a.pos_y,
+            },
+            "geometry": {"type": "Point", "coordinates": to_lonlat(a.pos_x, a.pos_z)},
+        })
+
+    return {
+        "type": "FeatureCollection",
+        "metadata": {
+            "project_code": proj.code,
+            "project_name": proj.name,
+            "crs": "EPSG:4326 (WGS-84)",
+            "center": [lon0, lat0],
+            "location": proj.location,
+        },
+        "features": features,
+    }

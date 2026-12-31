@@ -217,3 +217,25 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
             headers=h,
         )
         assert r_cvb.status_code == 200 and len(r_cvb.json()["results"]) == 3
+
+        # 15. Geospatial WGS-84 RFC 7946 GeoJSON export + Hybrid BM25-RRF RAG + Document upload
+        r_geo = client.get(f"/api/v1/projects/{pid}/gis/geojson", headers=h)
+        assert r_geo.status_code == 200
+        geo_j = r_geo.json()
+        assert geo_j["type"] == "FeatureCollection"
+        kinds = {f["properties"]["kind"] for f in geo_j["features"]}
+        assert {"site_boundary", "building_extrusion", "hazard_zone", "gnb_sector", "asset_point"}.issubset(kinds)
+
+        r_doc = client.post(
+            f"/api/v1/projects/{pid}/documents",
+            files={"file": ("wind_crane_sop.md", io.BytesIO(b"Quy dinh an toan gio giat: tam dung cau thap khi gio vuot 14 m/s."), "text/markdown")},
+            headers=h,
+        )
+        assert r_doc.status_code == 201
+
+        # Unaccented Vietnamese query must retrieve newly indexed SOP + live DB progress
+        r_rag = client.post("/api/v1/assistant/query", json={"query": "tam dung cau thap gio vuot bao nhieu m/s", "locale": "vi"}, headers=h)
+        assert r_rag.status_code == 200 and "14 m/s" in r_rag.json()["answer"]
+
+        r_live_rag = client.post("/api/v1/assistant/query", json={"query": "tien do thi cong thuc te hien tai bao nhieu phan tram", "locale": "vi"}, headers=h)
+        assert r_live_rag.status_code == 200 and any(c["doc_type"] == "LIVE_STATE" for c in r_live_rag.json()["citations"])

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,11 +9,21 @@ import { AppShell } from "@/components/AppShell";
 import { Badge, Card, EmptyState, PageHeader, StatCard } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api";
 
+const SiteGeoMap = dynamic(() => import("@/components/gis/SiteGeoMap").then((m) => m.SiteGeoMap), {
+  ssr: false,
+  loading: () => <div className="flex h-[360px] items-center justify-center rounded-xl border border-navy-700 bg-navy-950 text-xs text-cyan-300">Initializing MapLibre 3D GIS Twin...</div>,
+});
+
 export default function ProjectOverviewPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const { data: proj, isLoading, error } = useQuery({
     queryKey: ["project", projectId],
     queryFn: () => apiFetch<any>(`/projects/${projectId}`),
+  });
+  const { data: geojson } = useQuery({
+    queryKey: ["project-geojson", projectId],
+    queryFn: () => apiFetch<any>(`/projects/${projectId}/gis/geojson`),
+    enabled: Boolean(projectId),
   });
 
   return (
@@ -35,20 +46,26 @@ export default function ProjectOverviewPage() {
           />
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-            <StatCard label="Weighted Progress" value={`${proj.kpis.weighted_progress_pct}%`} sub="Verified component formula" accent="cyan" />
-            <StatCard label="Twin Assets" value={proj.kpis.assets_total} sub="Synced to GLB nodes" accent="emerald" />
+            <StatCard label="Verified WBS Progress" value={`${proj.kpis.weighted_progress_pct}%`} sub="Unified verified component formula" accent="cyan" />
+            <StatCard label="Twin Assets" value={proj.kpis.assets_total} sub="Synced to GLB & GeoJSON nodes" accent="emerald" />
             <StatCard label="IoT Devices Online" value={`${proj.kpis.devices_online} / ${proj.kpis.devices_total}`} sub="ESP32 via Wi-Fi/5G GW" accent="cyan" />
             <StatCard label="Pending Safety Reviews" value={proj.kpis.incidents_pending} sub={`${proj.kpis.open_alerts} open alerts`} accent={proj.kpis.incidents_pending > 0 ? "amber" : "emerald"} />
           </div>
 
+          {geojson && (
+            <Card className="mb-6">
+              <SiteGeoMap geojson={geojson} />
+            </Card>
+          )}
+
           <div className="grid gap-4 md:grid-cols-3">
             {[
-              { href: "digital-twin", icon: Box, title: "3D Digital Twin", desc: "Interactive PBR site, floor isolation, exploded view & live state sync." },
-              { href: "safety", icon: HardHat, title: "AI Safety Monitoring", desc: "Human-verified helmet/vest alerts and restricted-zone incidents." },
-              { href: "network", icon: Radio, title: "5G Network Optimizer", desc: "Live AI-M6 semantic transmission calculator & baseline comparison." },
-              { href: "iot", icon: Cpu, title: "IoT Devices & Telemetry", desc: "Device health, offline detection & real/simulated telemetry streams." },
-              { href: "progress", icon: CheckSquare, title: "Progress & WBS", desc: "Planned vs actual progress with engineer verification workflow." },
-              { href: "reports", icon: FileText, title: "Reports (PDF / CSV)", desc: "Export verifiable reports generated straight from persisted data." },
+              { href: "digital-twin", icon: Box, title: "3D Digital Twin", desc: "Interactive PBR site, 4D timeline, 3GPP RF map, 5G walk-test & live WS sync." },
+              { href: "cameras", icon: HardHat, title: "Neural PPE Safety Studio", desc: "Real Construction-PPE YOLOv8n ONNX detection, webcam & 3-engine benchmark." },
+              { href: "network", icon: Radio, title: "5G Network & Mobility Lab", desc: "Real link probe, Lyapunov AoI, KKT slicing, 3GPP handover & Rel-17 energy." },
+              { href: "iot", icon: Cpu, title: "IoT Devices & AI-M7 Fusion", desc: "CSV import, Store-and-Forward offline recovery & idempotency stress lab." },
+              { href: "progress", icon: CheckSquare, title: "Progress & ORB-RANSAC Diff", desc: "Planned vs actual WBS verification + Before/After visual change heatmap." },
+              { href: "reports", icon: FileText, title: "Reports (PDF / CSV)", desc: "Export verifiable PDF & CSV reports generated straight from persisted data." },
             ].map((m) => {
               const Icon = m.icon;
               return (

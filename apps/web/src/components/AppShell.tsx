@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity, AlertTriangle, BarChart3, Bot, Box, Building2, Camera, CheckSquare,
   Cpu, Database, FileText, FlaskConical, FolderKanban, Globe, HardHat, LayoutDashboard,
-  LogOut, Menu, Radio, Settings, Shield, ShieldCheck, Users, Wrench, Layers, X,
+  LogOut, Menu, Radio, Search, Settings, Shield, ShieldCheck, Users, Wrench, Layers, X,
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { t } from "@/lib/i18n";
@@ -18,6 +18,21 @@ export function AppShell({ children, projectId }: { children: React.ReactNode; p
   const router = useRouter();
   const { user, locale, setLocale, logoutLocal, hydrated } = useAppStore();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQ, setCmdQ] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const handleLogout = async () => {
     const { refresh } = getStoredTokens();
@@ -107,6 +122,16 @@ export function AppShell({ children, projectId }: { children: React.ReactNode; p
           <div className="text-[10px] uppercase tracking-widest text-cyan-400">5G Digital Twin</div>
         </div>
       </Link>
+
+      <div className="px-3 pt-3">
+        <button
+          onClick={() => { setCmdOpen(true); setMobileOpen(false); }}
+          className="flex w-full items-center justify-between rounded-lg border border-navy-700 bg-navy-950/70 px-2.5 py-1.5 text-[11px] text-slate-400 hover:border-cyan-500/50 hover:text-slate-200 transition"
+        >
+          <span className="inline-flex items-center gap-1.5"><Search className="h-3.5 w-3.5 text-cyan-400" /> Quick Jump...</span>
+          <kbd className="rounded bg-navy-800 px-1.5 py-0.5 font-mono text-[9px] text-slate-300">Ctrl+K</kbd>
+        </button>
+      </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 text-xs space-y-5">
         <div>
@@ -230,6 +255,43 @@ export function AppShell({ children, projectId }: { children: React.ReactNode; p
       <main className="flex-1 min-w-0 bg-industrial-grid">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</div>
       </main>
+
+      {/* MotionSites-style Ctrl+K Quick Command Palette */}
+      {cmdOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 pt-24 px-4 backdrop-blur-sm" onClick={() => setCmdOpen(false)}>
+          <div className="w-full max-w-lg rounded-2xl border border-cyan-500/40 bg-navy-900 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2.5 border-b border-navy-700 px-4 py-3">
+              <Search className="h-4 w-4 text-cyan-400" />
+              <input
+                autoFocus
+                value={cmdQ}
+                onChange={(e) => setCmdQ(e.target.value)}
+                placeholder="Jump to 3D Twin, 5G Lab, PPE Studio, GIS Overview, RAG..."
+                className="flex-1 bg-transparent text-sm text-white focus:outline-none"
+              />
+              <button onClick={() => setCmdOpen(false)} className="text-xs text-slate-400 hover:text-white">ESC</button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2 space-y-1">
+              {[...projNav, ...mainNav, ...researchNav, ...adminNav, { href: "/demo", label: "Public 3D Twin Demo", icon: Box }, { href: "/research", label: "REV WIC 2026 8/8 KPI Scorecard", icon: FlaskConical }]
+                .filter((item) => !cmdQ.trim() || item.label.toLowerCase().includes(cmdQ.toLowerCase()) || item.href.toLowerCase().includes(cmdQ.toLowerCase()))
+                .slice(0, 12)
+                .map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.href}
+                      onClick={() => { setCmdOpen(false); setCmdQ(""); router.push(item.href); }}
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-300"
+                    >
+                      <span className="inline-flex items-center gap-2.5"><Icon className="h-3.5 w-3.5 text-cyan-400" /> {item.label}</span>
+                      <span className="font-mono text-[10px] text-slate-500">{item.href}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

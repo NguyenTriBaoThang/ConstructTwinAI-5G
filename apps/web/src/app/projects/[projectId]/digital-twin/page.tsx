@@ -402,11 +402,35 @@ export default function ProjectDigitalTwinPage() {
                   <div className="flex justify-between"><span className="text-slate-400">Quality Flag</span><Badge status={selectedAsset.state.quality_flag}>{selectedAsset.state.quality_flag}</Badge></div>
                   <div className="flex justify-between"><span className="text-slate-400">Freshness</span><span className={selectedAsset.state.is_stale ? "text-amber-400" : "text-emerald-400"}>{selectedAsset.state.is_stale ? "STALE" : "FRESH"} ({selectedAsset.state.age_seconds}s)</span></div>
                   <div className="flex justify-between"><span className="text-slate-400">Completion</span><span className="font-mono">{selectedAsset.completion_pct}%</span></div>
-                  <div className="flex justify-between"><span className="text-slate-400">State Ver.</span><span className="font-mono">v{selectedAsset.state.version}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-400">State Ver.</span><span className="font-mono">#{selectedAsset.state.version}</span></div>
                 </div>
               </div>
             )}
           </div>
+
+          {/* Live Asset Dependency & Relationship Graph (M02) */}
+          {twin.relationships?.length > 0 && (
+            <div className="rounded-xl border border-navy-700 bg-navy-850/90 p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <h2 className="font-display text-sm font-semibold text-white">Live Digital Twin Asset Relationship Graph</h2>
+                <span className="text-[11px] text-slate-400">Click any asset badge to focus in 3D</span>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                {twin.relationships.map((rel: any, idx: number) => {
+                  const src = (twin.assets || []).find((a: any) => a.id === rel.source_asset_id);
+                  const tgt = (twin.assets || []).find((a: any) => a.id === rel.target_asset_id);
+                  if (!src || !tgt) return null;
+                  return (
+                    <div key={idx} className="flex items-center justify-between gap-2 rounded-lg border border-navy-700 bg-navy-900/80 px-3 py-2">
+                      <button onClick={() => setSelectedCode(src.asset_code)} className="font-mono text-cyan-300 hover:underline">{src.asset_code}</button>
+                      <span className="rounded bg-navy-800 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">{rel.relation_type}</span>
+                      <button onClick={() => setSelectedCode(tgt.asset_code)} className="font-mono text-emerald-300 hover:underline">{tgt.asset_code}</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </AppShell>

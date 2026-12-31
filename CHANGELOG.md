@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-31 — Geospatial 3D GIS Twin, Hybrid BM25-RRF RAG, Asset Graph & Resilience Lab
+
+### Added
+- **Geospatial 3D GIS Twin (`SiteGeoMap.tsx`, `GET /projects/{id}/gis/geojson`):** Integrated `maplibre-gl` with a 100% offline dark vector style centered on Saigon Tech Tower (`10.8505°N, 106.7717°E`, Thủ Đức Hi-Tech Park), featuring 3D extruded buildings, 3-sector 5G `n78` coverage cones, GeoJSON hazard polygons, interactive clickable WGS-84 asset markers, and 1-click RFC 7946 `.geojson` export.
+- **AI-M8 Hybrid BM25 + Char-NGram RRF RAG & Live DB Grounding (`rag_assistant.py`, `POST /projects/{id}/documents`, `ai/evaluation/evaluate_rag_mrr.py`):** Added Unicode Vietnamese diacritic folding, Okapi BM25 + character n-gram Reciprocal Rank Fusion (`Recall@3: 0.75 → 1.00`, `MRR: 0.75 → 0.9375`), live RBAC-scoped database state citations (`[LIVE-DB]`), and real `.txt`/`.md` SOP upload inside `/ai-assistant`.
+- **Live Asset Relationship Graph & AI-M7 Fusion Stress Lab (`digital-twin/page.tsx`, `iot/page.tsx`):** Clickable structural/power dependency graph focusing 3D twin nodes + interactive 1-click backend tests proving duplicate idempotency suppression and stale out-of-order packet rejection.
+- **Quick Jump Command Palette (`Ctrl+K`) in `AppShell.tsx`** and clickable WBS task links on `/tasks`.
+
+### Fixed
+- **Client IP Audit Logging (`operations.py`):** Operational audit records (`REAL_NETWORK_PROBE_RECORDED`, `REPORT_GENERATED`) now persist client IP addresses cleanly.
+- **Clean Runtime Health Display (`admin/system-health/page.tsx`, `config.py`, `main.py`):** Replaced cluttered version strings with clean production runtime indicators.
+
 ## [1.6.0-real] — 2026-12-31
 
 ### Added (5G MEC Split-Inference Pareto, Real 3-Engine CV Benchmarker, 1-Click Live Demos & REV WIC 8/8 Scorecard)

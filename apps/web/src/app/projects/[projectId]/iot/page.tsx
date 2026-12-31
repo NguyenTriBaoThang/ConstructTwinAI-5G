@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { RefreshCw, Send, Upload, Wifi, WifiOff } from "lucide-react";
+import { RefreshCw, Send, ShieldCheck, Upload, Wifi, WifiOff } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, EmptyState, PageHeader } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api";
@@ -19,6 +19,8 @@ export default function ProjectIoTPage() {
   const [msg, setMsg] = useState("");
   const [offlineMode, setOfflineMode] = useState(false);
   const [queue, setQueue] = useState<any[]>([]);
+  const [fusionLog, setFusionLog] = useState<{ test: string; seq: number; applied: boolean; detail: string }[]>([]);
+  const [lastIdemKey, setLastIdemKey] = useState<string>("");
 
   useEffect(() => {
     try {
@@ -60,6 +62,7 @@ export default function ProjectIoTPage() {
     }
     try {
       const res = await apiFetch<any>(`/projects/${projectId}/telemetry`, { method: "POST", body: JSON.stringify(p) });
+      setLastIdemKey(p.idempotency_key);
       setMsg(`Ingested reading -> Twin status fused as ${res.fused_status} (applied=${res.applied})`);
       qc.invalidateQueries({ queryKey: ["telemetry", projectId, selectedDev] });
       qc.invalidateQueries({ queryKey: ["devices", projectId] });
@@ -108,6 +111,39 @@ export default function ProjectIoTPage() {
     }
   };
 
+  const runFusionStressTest = async (kind: "duplicate" | "out_of_order" | "fresh") => {
+    const seq = kind === "out_of_order" ? 1 : Math.floor(Date.now() / 1000) % 100000 + 50;
+    const idem = kind === "duplicate" && lastIdemKey ? lastIdemKey : `aim7-stress:${selectedDev}:${Date.now()}`;
+    try {
+      const res = await apiFetch<any>(`/projects/${projectId}/telemetry`, {
+        method: "POST",
+        body: JSON.stringify({
+          device_code: selectedDev,
+          sequence_num: seq,
+          idempotency_key: idem,
+          temperature_c: kind === "out_of_order" ? 29.0 : 39.2,
+          vibration_mms: kind === "out_of_order" ? 0.5 : 2.4,
+          current_a: 18.8,
+          voltage_v: 380.4,
+          data_source: "SIMULATED",
+        }),
+      });
+      if (kind === "fresh" || !lastIdemKey) setLastIdemKey(idem);
+      setFusionLog((prev) => [
+        {
+          test: kind === "duplicate" ? "DUPLICATE_IDEMPOTENCY" : kind === "out_of_order" ? "OUT_OF_ORDER_SEQ" : "FRESH_ORDERED_PACKET",
+          seq,
+          applied: Boolean(res.applied),
+          detail: res.applied ? `Accepted & fused -> ${res.fused_status}` : "Safely suppressed by AI-M7 guard (no twin corruption)",
+        },
+        ...prev.slice(0, 5),
+      ]);
+      qc.invalidateQueries({ queryKey: ["telemetry", projectId, selectedDev] });
+    } catch (e: any) {
+      setMsg(`AI-M7 stress test error: ${e.message}`);
+    }
+  };
+
   const chartData = telemetry.map((t: any, i: number) => ({
     idx: `#${t.sequence_num || i + 1}`,
     temp: t.temperature_c,
@@ -143,6 +179,35 @@ export default function ProjectIoTPage() {
         <Button size="sm" variant="outline" onClick={() => sendReading(false)}><Send className="h-3.5 w-3.5" /> Send Normal (SIM)</Button>
         <Button size="sm" variant="secondary" onClick={() => sendReading(true)}>Trigger Vibration Spike (SIM)</Button>
       </div>
+
+      {/* Real AI-M7 State Fusion Stress Lab */}
+      <Card className="mb-5 border-cyan-500/25 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-cyan-400" />
+              <h2 className="font-display text-sm font-semibold text-white">AI-M7 State Fusion Resilience Lab (Live Backend Proof)</h2>
+            </div>
+            <p className="text-[11px] text-slate-400">Verify real backend idempotency deduplication and out-of-order packet rejection on <code>{selectedDev}</code>.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => runFusionStressTest("fresh")}>1. Send Fresh Packet</Button>
+            <Button size="sm" variant="outline" onClick={() => runFusionStressTest("duplicate")}>2. Replay Duplicate Key</Button>
+            <Button size="sm" variant="outline" onClick={() => runFusionStressTest("out_of_order")}>3. Send Stale Out-of-Order (seq=1)</Button>
+          </div>
+        </div>
+        {fusionLog.length > 0 && (
+          <div className="space-y-1.5 text-xs">
+            {fusionLog.map((row, idx) => (
+              <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-navy-900 px-3 py-2">
+                <span className="font-mono text-cyan-300">{row.test} (seq={row.seq})</span>
+                <span className="text-slate-300">{row.detail}</span>
+                <Badge status={row.applied ? "COMPLETED" : "WARNING"}>applied={String(row.applied)}</Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {isLoading ? <EmptyState message="Loading IoT devices..." /> : (
         <div className="space-y-5">
