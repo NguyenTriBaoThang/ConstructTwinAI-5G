@@ -11,6 +11,7 @@
 - **Unified Project Overview vs WBS Progress KPI (`projects.py`):** `GET /projects/{id}` now calculates `weighted_progress_pct` from verified `ConstructionTask` weights identically to `/progress` and `/analytics` (eliminating `79.7%` vs `79.2%` mismatch).
 - **Fixed Analytics Chart Duplication & `MEASURED` Mislabelling (`analytics/page.tsx`):** Aggregated measurements by `(profile, mode)` with distinct Emerald (`MEASURED`) vs Amber (`SIMULATED`) bars and upgraded `/analytics` with the 5G MEC Pareto Frontier.
 - **Fixed BIM/IFC Duplicate Model Cards (`projects.py`, `seed.py`):** Added SHA-256 deduplication in `POST /bim/upload` and cleaned duplicate test entries on dev DB boot.
+- **Eliminated 364-to-2 WebGL Draw-Call Bottleneck on 3D RF + Walk-Test (`ConstructionTwinScene.tsx`):** Upgraded `RfHeatmapOverlay` (285 meshes → 1 GPU `InstancedMesh`) and `WalkTestTrajectory3D` (79 lines → 1 `vertexColors` `<Line>`) so activating both 3GPP 5G RF Heatmap and 3D Walk-Test simultaneously stays fluid even under software WebGL.
 - **Eliminated Hero CLS Shift During Dynamic 3D Chunk Load (`page.tsx`):** Added `absolute inset-0` to the `next/dynamic` loading placeholder so Hero H1 renders at `y ≈ 355px` from millisecond zero with zero layout jump.
 - **Included `LYAPUNOV_SEMANTIC` in Seeded `EXP-AIM6-SIM-001` (`seed.py`):** Research Experiments table immediately displays all 6 strategies without waiting for a manual trigger.
 

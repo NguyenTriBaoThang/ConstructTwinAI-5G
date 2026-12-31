@@ -191,35 +191,73 @@ function BillboardLabel({ text, color, position }: { text: string; color: string
 }
 
 /**
+ * 3D Spatial 3GPP TR 38.901 UMa Vietnam 5G SINR Coverage Overlay
+ * Uses a SINGLE GPU `InstancedMesh` (1 draw call for all 285 cells vs 285 separate meshes!).
+ */
+function RfHeatmapOverlay({ cells, elevation = 1.8 }: { cells: RfHeatmapCell[]; elevation?: number }) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const yPlane = Math.max(0.32, elevation * 0.45);
+
+  useEffect(() => {
+    const inst = meshRef.current;
+    if (!inst || !cells.length) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    cells.forEach((c, idx) => {
+      dummy.position.set(c.x, yPlane, c.z);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx, dummy.matrix);
+      col.set(
+        c.quality === "EXCELLENT"
+          ? "#10B981"
+          : c.quality === "GOOD"
+            ? "#06B6D4"
+            : c.quality === "DEGRADED"
+              ? "#F59E0B"
+              : "#EF4444"
+      );
+      inst.setColorAt(idx, col);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  }, [cells, yPlane]);
+
+  if (!cells.length) return null;
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, cells.length]}>
+      <planeGeometry args={[4.6, 4.0]} />
+      <meshBasicMaterial transparent opacity={0.34} depthWrite={false} side={THREE.DoubleSide} />
+    </instancedMesh>
+  );
+}
+
+/**
  * 3D 3GPP TS 38.331 Mobile Inspector Walk-Test Trajectory + Animated 5G UE Beacon
- * Color-coded by active 5G band: Cyan = n78, Amber = n41, Emerald = n28, Red = Outage
+ * Uses ONE single `<Line>` with per-vertex band colors (1 draw call vs 79 separate lines!).
  */
 function WalkTestTrajectory3D({ points, reducedMotion }: { points: WalkTestPoint[]; reducedMotion: boolean }) {
   const ueRef = useRef<THREE.Mesh>(null);
   const ringRef = useRef<THREE.Mesh>(null);
 
-  const segments = useMemo(() => {
-    const segs: { pts: [number, number, number][]; color: string }[] = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      const col =
-        a.active_band === "VNPT_N78_3750"
+  const { linePts, lineColors } = useMemo(() => {
+    const pts: [number, number, number][] = [];
+    const cols: [number, number, number][] = [];
+    const tmp = new THREE.Color();
+    for (const p of points) {
+      pts.push([p.x, p.y + 0.6, p.z]);
+      tmp.set(
+        p.active_band === "VNPT_N78_3750"
           ? "#06B6D4"
-          : a.active_band === "VIETTEL_N41_2550"
+          : p.active_band === "VIETTEL_N41_2550"
             ? "#F59E0B"
-            : a.active_band === "VIETTEL_N28_700"
+            : p.active_band === "VIETTEL_N28_700"
               ? "#10B981"
-              : "#EF4444";
-      segs.push({
-        pts: [
-          [a.x, a.y + 0.6, a.z],
-          [b.x, b.y + 0.6, b.z],
-        ],
-        color: col,
-      });
+              : "#EF4444"
+      );
+      cols.push([tmp.r, tmp.g, tmp.b]);
     }
-    return segs;
+    return { linePts: pts, lineColors: cols };
   }, [points]);
 
   useFrame((state) => {
@@ -234,12 +272,10 @@ function WalkTestTrajectory3D({ points, reducedMotion }: { points: WalkTestPoint
     }
   });
 
-  if (!points.length) return null;
+  if (points.length < 2) return null;
   return (
     <group>
-      {segments.map((s, idx) => (
-        <Line key={idx} points={s.pts} color={s.color} lineWidth={3} transparent opacity={0.9} />
-      ))}
+      <Line points={linePts} vertexColors={lineColors} lineWidth={3} transparent opacity={0.92} />
       <mesh ref={ueRef} position={[points[0].x, points[0].y + 1.15, points[0].z]}>
         <octahedronGeometry args={[0.75, 0]} />
         <meshStandardMaterial color="#22D3EE" emissive="#22D3EE" emissiveIntensity={1.9} />
@@ -248,35 +284,6 @@ function WalkTestTrajectory3D({ points, reducedMotion }: { points: WalkTestPoint
         <ringGeometry args={[0.85, 1.15, 24]} />
         <meshBasicMaterial color="#F59E0B" transparent opacity={0.85} side={THREE.DoubleSide} />
       </mesh>
-    </group>
-  );
-}
-
-/**
- * 3D Spatial 3GPP TR 38.901 UMa Vietnam 5G SINR Coverage Overlay
- * Renders exact physics-computed LOS/NLOS SINR cells directly over Saigon Tech Tower.
- */
-function RfHeatmapOverlay({ cells, elevation = 1.8 }: { cells: RfHeatmapCell[]; elevation?: number }) {
-  if (!cells.length) return null;
-  const yPlane = Math.max(0.32, elevation * 0.45);
-  return (
-    <group position={[0, yPlane, 0]}>
-      {cells.map((c, idx) => {
-        const col =
-          c.quality === "EXCELLENT"
-            ? "#10B981"
-            : c.quality === "GOOD"
-              ? "#06B6D4"
-              : c.quality === "DEGRADED"
-                ? "#F59E0B"
-                : "#EF4444";
-        return (
-          <mesh key={idx} position={[c.x, 0, c.z]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[4.6, 4.0]} />
-            <meshBasicMaterial color={col} transparent opacity={c.quality === "SHADOW_FALLBACK" ? 0.55 : 0.28} depthWrite={false} side={THREE.DoubleSide} />
-          </mesh>
-        );
-      })}
     </group>
   );
 }
