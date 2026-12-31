@@ -155,10 +155,36 @@ def seed_all(db: Session) -> None:
         db.commit()
         return
 
-    # Refresh AIModel descriptions on existing dev DBs so Research Center stays accurate
+    # Refresh AIModel descriptions & ensure EXP-AIM6-SIM-001 has LYAPUNOV_SEMANTIC + dedup BIM cards
     existing_proj = db.execute(select(Project).where(Project.code == "STT-PILOT-A")).scalar_one_or_none()
     if existing_proj:
         _upsert_ai_models(db)
+        exp0 = db.execute(select(Experiment).where(Experiment.code == "EXP-AIM6-SIM-001")).scalar_one_or_none()
+        if exp0:
+            existing_methods = {
+                r.method_name
+                for r in db.execute(select(ExperimentResult).where(ExperimentResult.experiment_id == exp0.id)).scalars().all()
+            }
+            sim_state = NetworkState(bandwidth_mbps=1.2, rtt_ms=115.0, packet_loss_pct=3.5, jitter_ms=26.0, edge_load_pct=42.0, event_severity="CRITICAL", asset_importance=0.95)
+            for res in compare_all_strategies(sim_state):
+                if res["strategy"] not in existing_methods:
+                    db.add(ExperimentResult(
+                        experiment_id=exp0.id,
+                        method_name=res["strategy"],
+                        network_profile="DEGRADED_1.2MBPS_115MS_3.5LOSS",
+                        metrics_json=res,
+                        seed=42,
+                    ))
+        # Deduplicate repeated identical SHA-256 BimModel rows from earlier demo runs
+        seen_hashes: set[str] = set()
+        for bm in db.execute(select(BimModel).where(BimModel.project_id == existing_proj.id).order_by(BimModel.created_at)).scalars().all():
+            if bm.sha256:
+                if bm.sha256 in seen_hashes:
+                    for bo in db.execute(select(BimObject).where(BimObject.bim_model_id == bm.id)).scalars().all():
+                        db.delete(bo)
+                    db.delete(bm)
+                else:
+                    seen_hashes.add(bm.sha256)
         db.commit()
         return
 

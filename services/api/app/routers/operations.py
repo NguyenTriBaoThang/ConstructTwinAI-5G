@@ -43,9 +43,10 @@ from app.schemas.common import (
     TelemetryIngestRequest,
 )
 from app.services.anomaly import score_equipment_telemetry
-from app.services.cv_detector import get_cv_runtime_status, run_real_frame_detection
+from app.services.cv_detector import benchmark_cv_backends, get_cv_runtime_status, run_real_frame_detection
 from app.services.fusion import fuse_asset_observation
 from app.services.handover_5g import compute_iot_energy_budget, simulate_5g_walk_handover
+from app.services.mec_offloading import compute_mec_pareto_frontier
 from app.services.network_optimizer import (
     NetworkState,
     allocate_5g_slices,
@@ -482,6 +483,8 @@ async def cv_detect_frame(
     camera_key: str = Form(default="webcam-live"),
     zone_polygon_json: str = Form(default=""),
     create_incident_on_intrusion: bool = Form(default=False),
+    preferred_backend: str = Form(default="auto"),
+    conf_threshold: float = Form(default=0.28),
     ctx=Depends(require_project_permission("camera:read")),
     db: Session = Depends(get_db),
 ):
@@ -499,7 +502,13 @@ async def cv_detect_frame(
             raise HTTPException(status_code=400, detail="Invalid zone_polygon_json.")
 
     try:
-        res = run_real_frame_detection(raw, camera_key=f"{proj.id}:{camera_key}", zone_polygon_norm=poly)
+        res = run_real_frame_detection(
+            raw,
+            camera_key=f"{proj.id}:{camera_key}",
+            zone_polygon_norm=poly,
+            conf_threshold=min(max(conf_threshold, 0.12), 0.90),
+            preferred_backend=preferred_backend,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -526,6 +535,21 @@ async def cv_detect_frame(
 
     res["created_incident_id"] = created_incident_id
     return res
+
+
+@router.post("/cv/benchmark")
+async def cv_benchmark_frame(
+    file: UploadFile = File(...),
+    conf_threshold: float = Form(default=0.25),
+    ctx=Depends(require_project_permission("camera:read")),
+):
+    raw = await file.read()
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image frame exceeds 10 MB.")
+    try:
+        return benchmark_cv_backends(raw, conf_threshold=min(max(conf_threshold, 0.12), 0.90))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # ---------------- Cameras ----------------
@@ -816,6 +840,24 @@ def get_network_energy_budget(
     return compute_iot_energy_budget(
         sensor_interval_s=min(max(sensor_interval_s, 1.0), 60.0),
         delta_suppression_pct=min(max(delta_suppression_pct, 0.0), 92.0),
+    )
+
+
+@router.get("/network/mec-pareto")
+def get_network_mec_pareto(
+    n_cameras: int = 4,
+    fps: float = 5.0,
+    rtt_ms: float = 18.0,
+    edge_fast_ms: float = 34.0,
+    edge_ppe_ms: float = 185.0,
+    ctx=Depends(require_project_permission("network:read")),
+):
+    return compute_mec_pareto_frontier(
+        n_cameras=min(max(n_cameras, 1), 16),
+        fps=min(max(fps, 1.0), 30.0),
+        rtt_ms=min(max(rtt_ms, 5.0), 250.0),
+        edge_fast_ms=min(max(edge_fast_ms, 5.0), 500.0),
+        edge_ppe_ms=min(max(edge_ppe_ms, 10.0), 1500.0),
     )
 
 

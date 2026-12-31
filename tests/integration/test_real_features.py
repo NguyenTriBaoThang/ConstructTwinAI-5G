@@ -191,3 +191,29 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
         exc = next(e for e in r_eq.json()["equipment"] if e["asset_code"] == "CT-EXC-01")
         assert len(exc["anomaly"]["fft_spectrum"]["bins"]) >= 4
         assert len(exc["anomaly"]["cusum_series"]) >= 10
+
+        # 13. v1.6 Unified WBS Progress across Overview vs Progress + BIM SHA-256 dedup
+        r_ov = client.get(f"/api/v1/projects/{pid}", headers=h)
+        r_pr = client.get(f"/api/v1/projects/{pid}/progress", headers=h)
+        assert r_ov.json()["kpis"]["weighted_progress_pct"] == r_pr.json()["summary"]["actual_weighted_pct"]
+
+        r_ifc_dup = client.post(
+            f"/api/v1/projects/{pid}/bim/upload",
+            files={"file": ("sample_saigon_tower.ifc", io.BytesIO(ifc_bytes), "application/octet-stream")},
+            headers=h,
+        )
+        assert r_ifc_dup.status_code == 201 and r_ifc_dup.json().get("deduplicated") is True
+
+        # 14. v1.6 5G MEC vs Edge vs ROI-Split Pareto & Real 3-Engine CV Benchmark
+        r_mec = client.get(f"/api/v1/projects/{pid}/network/mec-pareto?n_cameras=4&fps=5&rtt_ms=18", headers=h)
+        assert r_mec.status_code == 200
+        vnpt_p = next(p for p in r_mec.json()["profiles"] if p["profile"] == "VNPT_5G_N78_UL")
+        assert vnpt_p["recommended"] == "ROI_SPLIT_5G_MEC"
+        assert vnpt_p["roi_mec_ms"] < vnpt_p["edge_ms"]
+
+        r_cvb = client.post(
+            f"/api/v1/projects/{pid}/cv/benchmark",
+            files={"file": ("test.jpg", io.BytesIO(img_buf.getvalue()), "image/jpeg")},
+            headers=h,
+        )
+        assert r_cvb.status_code == 200 and len(r_cvb.json()["results"]) == 3

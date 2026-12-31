@@ -33,6 +33,7 @@ from app.models.entities import (
 from app.schemas.common import AssistantQueryRequest
 from app.services.cv_detector import get_cv_runtime_status
 from app.services.handover_5g import compute_iot_energy_budget, simulate_5g_walk_handover
+from app.services.mec_offloading import compute_mec_pareto_frontier
 from app.services.mqtt_bridge import mqtt_bridge
 from app.services.network_optimizer import (
     NetworkState,
@@ -220,6 +221,15 @@ def get_public_energy_budget(sensor_interval_s: float = 5.0, delta_suppression_p
     return compute_iot_energy_budget(
         sensor_interval_s=min(max(sensor_interval_s, 1.0), 60.0),
         delta_suppression_pct=min(max(delta_suppression_pct, 0.0), 92.0),
+    )
+
+
+@router.get("/ai/mec-pareto")
+def get_public_mec_pareto(n_cameras: int = 4, fps: float = 5.0, rtt_ms: float = 18.0):
+    return compute_mec_pareto_frontier(
+        n_cameras=min(max(n_cameras, 1), 16),
+        fps=min(max(fps, 1.0), 30.0),
+        rtt_ms=min(max(rtt_ms, 5.0), 250.0),
     )
 
 

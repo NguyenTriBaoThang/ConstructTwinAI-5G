@@ -24,7 +24,7 @@ import { getApiBase } from "@/lib/api";
 
 const ConstructionTwinScene = dynamic(
   () => import("@/components/twin/ConstructionTwinScene").then((m) => m.ConstructionTwinScene),
-  { ssr: false, loading: () => <div className="flex h-full w-full items-center justify-center bg-navy-950 text-xs text-cyan-300">Initializing PBR 3D Construction Twin...</div> }
+  { ssr: false, loading: () => <div className="absolute inset-0 flex h-full w-full items-center justify-center bg-navy-950 text-xs text-cyan-300">Initializing PBR 3D Construction Twin...</div> }
 );
 
 const CHAPTERS = [

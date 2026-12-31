@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Calendar, Camera, Eye, Layers, Moon, Navigation, PanelLeftClose, PanelLeftOpen, Radio, Ruler, Scissors, ShieldAlert, Signal, Sun, Sunset, Upload } from "lucide-react";
+import { ArrowLeft, Calendar, Camera, Eye, Layers, Moon, Navigation, PanelLeftClose, PanelLeftOpen, Play, Radio, Ruler, Scissors, ShieldAlert, Signal, Square, Sun, Sunset, Upload } from "lucide-react";
 import { CAMERA_PRESETS, TIMELINE_PHASES, type RfHeatmapCell, type TwinAssetInfo, type TwinMarker, type WalkTestPoint } from "@/components/twin/ConstructionTwinScene";
 import { Badge, Button } from "@/components/ui/Primitives";
 import { getApiBase } from "@/lib/api";
@@ -61,6 +61,7 @@ export default function PublicDemoPage() {
   const [showWalkTest, setShowWalkTest] = useState(false);
   const [walkData, setWalkData] = useState<{ points: WalkTestPoint[]; summary: any } | null>(null);
   const [controlsOpen, setControlsOpen] = useState(true);
+  const [autoTour, setAutoTour] = useState(false);
   const [heatmap, setHeatmap] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<"day" | "dusk" | "night">("dusk");
   const [measureMode, setMeasureMode] = useState(false);
@@ -103,6 +104,25 @@ export default function PublicDemoPage() {
       .catch(() => {});
     return () => controller.abort();
   }, [showWalkTest, walkData]);
+
+  // 1-Click Grand Finale Projector Auto-Tour (4D M1->M6 Build + 3GPP RF + 5G Walk-Test + Camera Presets)
+  useEffect(() => {
+    if (!autoTour) return;
+    let step = 0;
+    const sequence = [
+      () => { setTimelineMonth(1); setShowRfHeatmap(false); setShowWalkTest(false); setPreset("overview"); setPresetTrigger((n) => n + 1); },
+      () => { setTimelineMonth(3); setPreset("scaffold"); setPresetTrigger((n) => n + 1); },
+      () => { setTimelineMonth(5); setPreset("crane"); setPresetTrigger((n) => n + 1); },
+      () => { setTimelineMonth(6); setShowRfHeatmap(true); setPreset("overview"); setPresetTrigger((n) => n + 1); },
+      () => { setTimelineMonth(6); setShowRfHeatmap(false); setShowWalkTest(true); setPreset("roof5g"); setPresetTrigger((n) => n + 1); },
+    ];
+    sequence[0]();
+    const timer = setInterval(() => {
+      step = (step + 1) % sequence.length;
+      sequence[step]();
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [autoTour]);
 
   const selectedInfo = DEMO_ASSETS.find((a) => a.asset_code === selected);
   const phaseInfo = TIMELINE_PHASES.find((p) => p.month === timelineMonth) || TIMELINE_PHASES[5];
@@ -157,6 +177,9 @@ export default function PublicDemoPage() {
           </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
+          <Button size="sm" variant={autoTour ? "danger" : "secondary"} onClick={() => setAutoTour((v) => !v)}>
+            {autoTour ? <><Square className="h-3.5 w-3.5" /> Stop Auto-Tour</> : <><Play className="h-3.5 w-3.5" /> 4D + 5G Auto-Tour</>}
+          </Button>
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg glass-panel px-3 py-2 text-xs text-slate-200 hover:border-cyan-500/50">
             <Upload className="h-3.5 w-3.5 text-cyan-400" /> Import GLB
             <input type="file" accept=".glb,.gltf" className="hidden" onChange={handleImportGlb} />

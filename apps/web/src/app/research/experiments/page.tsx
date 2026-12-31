@@ -1,14 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ArrowLeft, Play } from "lucide-react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { ArrowLeft, Cpu, Play } from "lucide-react";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { Badge, Button, Card, EmptyState } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api";
 
 export default function ResearchExperimentsPage() {
+  const [nCams, setNCams] = useState(4);
   const { data: exps = [], isLoading } = useQuery({ queryKey: ["experiments"], queryFn: () => apiFetch<any[]>("/ai/experiments") });
+  const { data: mec } = useQuery({ queryKey: ["public-mec", nCams], queryFn: () => apiFetch<any>(`/ai/mec-pareto?n_cameras=${nCams}&fps=5&rtt_ms=18`) });
   const v2Mut = useMutation({ mutationFn: () => apiFetch<any>("/ai/experiments/run-aim6-v2?seed=42&n_slots=120", { method: "POST" }) });
   const sigMut = useMutation({ mutationFn: () => apiFetch<any>("/ai/experiments/significance?n_seeds=20&scenario=CRANE_HANDOVER_5G_4G") });
 
@@ -30,6 +33,39 @@ export default function ResearchExperimentsPage() {
             </Button>
           </div>
         </div>
+
+        {mec && (
+          <Card className="mb-6 border-cyan-500/30">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Cpu className="h-4 w-4 text-cyan-400" />
+                  <h2 className="font-display text-base font-semibold text-white">5G MEC vs On-Device Edge vs ROI-Split M/G/1 Pareto Frontier</h2>
+                  <Badge status="SIMULATED">{mec.data_mode}</Badge>
+                </div>
+                <p className="text-[11px] text-slate-400">{mec.standard} • ROI cropping cuts uplink payload by {mec.inputs.roi_bandwidth_saving_pct}% across {nCams} site cameras</p>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <span>Site Cameras:</span>
+                <input type="range" min={1} max={12} step={1} value={nCams} onChange={(e) => setNCams(parseInt(e.target.value, 10))} className="w-24 accent-cyan-400" />
+                <span className="font-mono text-cyan-300">{nCams}</span>
+              </label>
+            </div>
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={mec.frontier}>
+                  <XAxis dataKey="bw_mbps" stroke="#94a3b8" fontSize={10} unit=" Mbps" />
+                  <YAxis stroke="#94a3b8" fontSize={10} unit=" ms" />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b1324", borderColor: "#192844", color: "#fff", fontSize: 11 }} />
+                  <Legend />
+                  <Line type="monotone" dataKey="cloud_e2e_ms" name="Full-Frame Cloud" stroke="#EF4444" strokeWidth={1.8} dot={false} />
+                  <Line type="monotone" dataKey="edge_e2e_ms" name="On-Device Heavy Edge (185ms)" stroke="#F59E0B" strokeWidth={1.8} dot={false} />
+                  <Line type="monotone" dataKey="roi_mec_e2e_ms" name="ROI-Split 5G MEC (Proposed)" stroke="#10B981" strokeWidth={2.4} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+        )}
 
         {sigMut.data && (
           <Card className="mb-6 overflow-x-auto border-emerald-500/35">

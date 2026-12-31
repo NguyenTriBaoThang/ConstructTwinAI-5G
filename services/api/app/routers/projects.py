@@ -28,6 +28,7 @@ from app.models.entities import (
     BimModel,
     BimObject,
     Camera,
+    ConstructionTask,
     Device,
     Floor,
     Organization,
@@ -136,8 +137,13 @@ def get_project(ctx=Depends(require_project_permission("project:read")), db: Ses
     cameras = db.execute(select(Camera).where(Camera.project_id == proj.id)).scalars().all()
     incidents = db.execute(select(SafetyIncident).where(SafetyIncident.project_id == proj.id)).scalars().all()
     alerts = db.execute(select(Alert).where(Alert.project_id == proj.id, Alert.status != "RESOLVED")).scalars().all()
-    tot_w = sum(a.progress_weight for a in assets) or 1.0
-    weighted_pct = sum(a.progress_weight * a.completion_pct for a in assets) / tot_w
+    tasks = db.execute(select(ConstructionTask).where(ConstructionTask.project_id == proj.id)).scalars().all()
+    if tasks:
+        tot_w = sum(t.weight for t in tasks) or 1.0
+        weighted_pct = sum(t.weight * t.actual_pct for t in tasks) / tot_w
+    else:
+        tot_w = sum(a.progress_weight for a in assets) or 1.0
+        weighted_pct = sum(a.progress_weight * a.completion_pct for a in assets) / tot_w
     return {
         "id": proj.id,
         "organization_id": proj.organization_id,
@@ -343,6 +349,24 @@ async def upload_bim_model(
     if len(content) > settings.MAX_UPLOAD_SIZE_BYTES:
         raise HTTPException(status_code=413, detail="Uploaded file exceeds 25 MB limit.")
     sha256 = hashlib.sha256(content).hexdigest()
+    # Deduplicate identical BIM/IFC re-uploads by SHA-256 checksum
+    existing_bm = db.execute(
+        select(BimModel).where(BimModel.project_id == proj.id, BimModel.sha256 == sha256)
+    ).scalar_one_or_none()
+    if existing_bm:
+        existing_objs = db.execute(select(BimObject).where(BimObject.bim_model_id == existing_bm.id)).scalars().all()
+        parser_used = "ifcopenshell" if "ifcopenshell" in (existing_bm.validation_status or "") else ("iso-10303-21-step" if ext == ".ifc" else "none")
+        return {
+            "id": existing_bm.id,
+            "filename": existing_bm.name,
+            "sha256": sha256,
+            "bytes": existing_bm.file_size_bytes,
+            "validation_status": existing_bm.validation_status,
+            "parsed_objects": len(existing_objs),
+            "parser": parser_used,
+            "deduplicated": True,
+        }
+
     safe_name = f"{proj.code}_{sha256[:12]}{ext}"
     dest = settings.storage_path / safe_name
     dest.write_bytes(content)

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.0-real] — 2026-12-31
+
+### Added (5G MEC Split-Inference Pareto, Real 3-Engine CV Benchmarker, 1-Click Live Demos & REV WIC 8/8 Scorecard)
+- **AI-M6 v5 5G MEC vs Edge vs ROI-Split M/G/1 Pareto Optimizer (`mec_offloading.py`, `GET /network/mec-pareto`, `GET /ai/mec-pareto`):** Pollaczek-Khinchine M/G/1 queuing analysis across 1–12 concurrent site cameras proving `ROI_SPLIT_5G_MEC` cuts uplink payload by `-87.9%` and avoids full-frame cloud saturation (`70.4 ms` vs `>1.2 s` saturated cloud / `197.4 ms` heavy edge CPU on VNPT n78).
+- **Real 3-Engine CV Latency Benchmarker & 1-Click Live PPE/Diff Demos (`cv_detector.py`, `POST /cv/benchmark`, `cameras/page.tsx`, `progress/page.tsx`):** Live model switcher (`Construction-PPE YOLOv8n CC-BY-4.0`, `YOLOX-Nano Apache-2.0`, `OpenCV HOG`), confidence slider, real steady-state 3-engine CPU wall-clock benchmarker, 1-click CC-BY-4.0 PPE photo test (`/samples/ppe_demo_sample.jpg`), and 1-click OpenCV ORB-RANSAC Before/After structural diff (`/samples/site_before.png`, `/samples/site_after.png`).
+- **REV WIC 2026 Official 8/8 5G Technical KPI Scorecard (`/research`) & 1-Click 4D + 5G Projector Auto-Tour (`/demo`).**
+
+### Fixed (5 Real Bugs Caught by Deep Chrome Screenshot Audit)
+- **Unified Project Overview vs WBS Progress KPI (`projects.py`):** `GET /projects/{id}` now calculates `weighted_progress_pct` from verified `ConstructionTask` weights identically to `/progress` and `/analytics` (eliminating `79.7%` vs `79.2%` mismatch).
+- **Fixed Analytics Chart Duplication & `MEASURED` Mislabelling (`analytics/page.tsx`):** Aggregated measurements by `(profile, mode)` with distinct Emerald (`MEASURED`) vs Amber (`SIMULATED`) bars and upgraded `/analytics` with the 5G MEC Pareto Frontier.
+- **Fixed BIM/IFC Duplicate Model Cards (`projects.py`, `seed.py`):** Added SHA-256 deduplication in `POST /bim/upload` and cleaned duplicate test entries on dev DB boot.
+- **Eliminated Hero CLS Shift During Dynamic 3D Chunk Load (`page.tsx`):** Added `absolute inset-0` to the `next/dynamic` loading placeholder so Hero H1 renders at `y ≈ 355px` from millisecond zero with zero layout jump.
+- **Included `LYAPUNOV_SEMANTIC` in Seeded `EXP-AIM6-SIM-001` (`seed.py`):** Research Experiments table immediately displays all 6 strategies without waiting for a manual trigger.
+
 ## [1.5.0-real] — 2026-12-30
 
 ### Added (Real Neural Construction PPE ONNX, 3GPP 5G Mobility Handover, Rel-17 Energy & rFFT Diagnostics)

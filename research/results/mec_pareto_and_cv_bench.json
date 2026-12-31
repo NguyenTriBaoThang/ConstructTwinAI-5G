@@ -1,0 +1,231 @@
+{
+  "cv_benchmark_real": {
+    "data_source": "REAL_CV_BENCHMARK",
+    "note": "Real CPU wall-clock timings measured on the submitted image frame (zero synthetic latency).",
+    "results": [
+      {
+        "key": "ppe_onnx",
+        "label": "Construction-PPE YOLOv8n ONNX (CC-BY-4.0)",
+        "backend": "onnxruntime:construction_ppe_yolov8n.onnx (ORT 1.32.0 CPU)",
+        "ppe_capable": true,
+        "inference_ms": 1303.33,
+        "fps": 0.8,
+        "detections_count": 1,
+        "detected_classes": [
+          "helmet"
+        ]
+      },
+      {
+        "key": "yolox_onnx",
+        "label": "Megvii YOLOX-Nano ONNX (Apache-2.0)",
+        "backend": "onnxruntime:yolox_nano.onnx (ORT 1.32.0 CPU)",
+        "ppe_capable": false,
+        "inference_ms": 3235.45,
+        "fps": 0.3,
+        "detections_count": 1,
+        "detected_classes": [
+          "clock"
+        ]
+      },
+      {
+        "key": "hog",
+        "label": "OpenCV 4.14 HOG People Detector (CPU)",
+        "backend": "opencv-hog-person-detector (OpenCV 4.14.0 CPU)",
+        "ppe_capable": false,
+        "inference_ms": 2234.49,
+        "fps": 0.4,
+        "detections_count": 0,
+        "detected_classes": []
+      }
+    ]
+  },
+  "mec_pareto_analytical": {
+    "data_mode": "ANALYTICAL_QUEUING_MODEL",
+    "standard": "M/G/1 Pollaczek-Khinchine Queuing + Measured ONNX CPU Latencies",
+    "disclaimer": "Combines real measured local ONNX CPU times with analytical M/G/1 wireless queuing \u2014 NOT commercial MEC hardware profiling.",
+    "inputs": {
+      "n_cameras": 4,
+      "fps": 5.0,
+      "rtt_ms": 18.0,
+      "edge_fast_ms": 34.0,
+      "edge_ppe_ms": 185.0,
+      "mec_gpu_ms": 10.0,
+      "full_frame_kb": 165.0,
+      "roi_crop_kb": 20.0,
+      "roi_bandwidth_saving_pct": 87.9
+    },
+    "frontier": [
+      {
+        "bw_mbps": 1.0,
+        "edge_e2e_ms": 209.5,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 1200.0,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 150.0,
+        "cloud_saturated": true,
+        "roi_saturated": true,
+        "optimal_policy": "ON_DEVICE_EDGE"
+      },
+      {
+        "bw_mbps": 2.0,
+        "edge_e2e_ms": 203.3,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 1200.0,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 150.0,
+        "cloud_saturated": true,
+        "roi_saturated": true,
+        "optimal_policy": "ON_DEVICE_EDGE"
+      },
+      {
+        "bw_mbps": 3.5,
+        "edge_e2e_ms": 200.9,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 576.7,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 93.6,
+        "cloud_saturated": true,
+        "roi_saturated": false,
+        "optimal_policy": "ON_DEVICE_EDGE"
+      },
+      {
+        "bw_mbps": 5.0,
+        "edge_e2e_ms": 200.0,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 140.8,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 65.5,
+        "cloud_saturated": true,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 8.0,
+        "edge_e2e_ms": 199.2,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 96.1,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 41.0,
+        "cloud_saturated": true,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 12.0,
+        "edge_e2e_ms": 198.8,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 83.1,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 27.3,
+        "cloud_saturated": true,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 18.0,
+        "edge_e2e_ms": 198.6,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 76.5,
+        "cloud_util_pct": 150.0,
+        "roi_mec_util_pct": 18.2,
+        "cloud_saturated": true,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 25.0,
+        "edge_e2e_ms": 198.4,
+        "cloud_e2e_ms": 1200.0,
+        "roi_mec_e2e_ms": 73.2,
+        "cloud_util_pct": 108.1,
+        "roi_mec_util_pct": 13.1,
+        "cloud_saturated": true,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 35.0,
+        "edge_e2e_ms": 198.3,
+        "cloud_e2e_ms": 189.1,
+        "roi_mec_e2e_ms": 71.0,
+        "cloud_util_pct": 77.2,
+        "roi_mec_util_pct": 9.4,
+        "cloud_saturated": false,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 45.0,
+        "edge_e2e_ms": 198.2,
+        "cloud_e2e_ms": 122.5,
+        "roi_mec_e2e_ms": 69.8,
+        "cloud_util_pct": 60.1,
+        "roi_mec_util_pct": 7.3,
+        "cloud_saturated": false,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "bw_mbps": 60.0,
+        "edge_e2e_ms": 198.2,
+        "cloud_e2e_ms": 97.0,
+        "roi_mec_e2e_ms": 68.8,
+        "cloud_util_pct": 45.1,
+        "roi_mec_util_pct": 5.5,
+        "cloud_saturated": false,
+        "roi_saturated": false,
+        "optimal_policy": "ROI_SPLIT_5G_MEC"
+      }
+    ],
+    "profiles": [
+      {
+        "profile": "4G_LTE_MODERATE",
+        "uplink_mbps": 4.5,
+        "rtt_ms": 58.0,
+        "edge_ms": 220.3,
+        "cloud_ms": 1200.0,
+        "cloud_saturated": true,
+        "roi_mec_ms": 208.2,
+        "roi_mec_util_pct": 72.8,
+        "uplink_saving_pct": 87.9,
+        "recommended": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "profile": "WIFI_6_SITE",
+        "uplink_mbps": 18.0,
+        "rtt_ms": 24.0,
+        "edge_ms": 201.6,
+        "cloud_ms": 1200.0,
+        "cloud_saturated": true,
+        "roi_mec_ms": 82.5,
+        "roi_mec_util_pct": 18.2,
+        "uplink_saving_pct": 87.9,
+        "recommended": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "profile": "VNPT_5G_N78_UL",
+        "uplink_mbps": 28.0,
+        "rtt_ms": 16.0,
+        "edge_ms": 197.4,
+        "cloud_ms": 1200.0,
+        "cloud_saturated": true,
+        "roi_mec_ms": 70.4,
+        "roi_mec_util_pct": 11.7,
+        "uplink_saving_pct": 87.9,
+        "recommended": "ROI_SPLIT_5G_MEC"
+      },
+      {
+        "profile": "VIETTEL_5G_N41_UL",
+        "uplink_mbps": 32.0,
+        "rtt_ms": 15.0,
+        "edge_ms": 196.8,
+        "cloud_ms": 256.4,
+        "cloud_saturated": false,
+        "roi_mec_ms": 68.5,
+        "roi_mec_util_pct": 10.2,
+        "uplink_saving_pct": 87.9,
+        "recommended": "ROI_SPLIT_5G_MEC"
+      }
+    ]
+  }
+}

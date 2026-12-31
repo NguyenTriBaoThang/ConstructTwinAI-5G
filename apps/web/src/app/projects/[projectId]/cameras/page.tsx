@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Play, ShieldAlert, Square, Upload, Video, VideoOff } from "lucide-react";
+import { Camera, Cpu, Play, ShieldAlert, Sparkles, Square, Upload, Video, VideoOff } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, EmptyState, PageHeader } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api";
@@ -25,13 +25,18 @@ export default function ProjectCamerasPage() {
   const imgRef = useRef<HTMLImageElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const lastBlobRef = useRef<Blob | null>(null);
   const inFlightRef = useRef(false);
 
   const [camActive, setCamActive] = useState(false);
   const [continuousLoop, setContinuousLoop] = useState(false);
   const [autoIncident, setAutoIncident] = useState(false);
+  const [preferredBackend, setPreferredBackend] = useState<"auto" | "ppe_onnx" | "yolox_onnx" | "hog">("auto");
+  const [confThresh, setConfThresh] = useState(0.25);
   const [detecting, setDetecting] = useState(false);
+  const [benchmarking, setBenchmarking] = useState(false);
   const [result, setResult] = useState<any>(null);
+  const [benchResult, setBenchResult] = useState<any>(null);
   const [err, setErr] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -65,7 +70,7 @@ export default function ProjectCamerasPage() {
       setPreviewUrl(null);
       setCamActive(true);
     } catch (e: any) {
-      setErr(e?.message || "Could not access webcam. You can upload any real photo below instead.");
+      setErr(e?.message || "Could not access webcam. Use Test Sample PPE Photo or Upload Real Photo below.");
     }
   };
 
@@ -78,7 +83,6 @@ export default function ProjectCamerasPage() {
     clearOverlay();
   };
 
-  // Compute exact content rect inside object-contain box so bounding boxes align on ALL aspect ratios (4:3, portrait, 16:9)!
   const drawOverlays = (detData: any) => {
     const canvas = overlayRef.current;
     if (!canvas) return;
@@ -99,9 +103,8 @@ export default function ProjectCamerasPage() {
     const ox = (cw - rw) * 0.5;
     const oy = (ch - rh) * 0.5;
 
-    // Restricted zone polygon aligned strictly to media pixels
     ctx.strokeStyle = "#F59E0B";
-    ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
+    ctx.fillStyle = "rgba(245, 158, 11, 0.12)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     DEFAULT_ZONE.forEach(([x, y], i) => {
@@ -140,6 +143,7 @@ export default function ProjectCamerasPage() {
   const runDetectionBlob = async (blob: Blob, filename = "frame.jpg") => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    lastBlobRef.current = blob;
     setDetecting(true);
     setErr("");
     try {
@@ -148,6 +152,8 @@ export default function ProjectCamerasPage() {
       fd.append("camera_key", "studio-real");
       fd.append("zone_polygon_json", JSON.stringify(DEFAULT_ZONE));
       fd.append("create_incident_on_intrusion", String(autoIncident));
+      fd.append("preferred_backend", preferredBackend);
+      fd.append("conf_threshold", String(confThresh));
       const res = await apiFetch<any>(`/projects/${projectId}/cv/detect`, { method: "POST", body: fd });
       setResult(res);
       drawOverlays(res);
@@ -159,6 +165,45 @@ export default function ProjectCamerasPage() {
     } finally {
       inFlightRef.current = false;
       setDetecting(false);
+    }
+  };
+
+  const runSamplePpeTest = async () => {
+    stopWebcam();
+    clearOverlay();
+    setErr("");
+    try {
+      const resp = await fetch("/samples/ppe_demo_sample.jpg");
+      if (!resp.ok) throw new Error("Sample photo not found.");
+      const blob = await resp.blob();
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      const nextUrl = URL.createObjectURL(blob);
+      previewUrlRef.current = nextUrl;
+      setPreviewUrl(nextUrl);
+      await runDetectionBlob(blob, "ppe_demo_sample.jpg");
+    } catch (e: any) {
+      setErr(e.message || "Could not load sample PPE photo.");
+    }
+  };
+
+  const runThreeEngineBenchmark = async () => {
+    setBenchmarking(true);
+    setErr("");
+    try {
+      let blob = lastBlobRef.current;
+      if (!blob) {
+        const resp = await fetch("/samples/ppe_demo_sample.jpg");
+        blob = await resp.blob();
+      }
+      const fd = new FormData();
+      fd.append("file", blob, "bench.jpg");
+      fd.append("conf_threshold", String(confThresh));
+      const res = await apiFetch<any>(`/projects/${projectId}/cv/benchmark`, { method: "POST", body: fd });
+      setBenchResult(res);
+    } catch (e: any) {
+      setErr(e.message || "Real CV benchmark failed.");
+    } finally {
+      setBenchmarking(false);
     }
   };
 
@@ -174,13 +219,12 @@ export default function ProjectCamerasPage() {
     }, "image/jpeg", 0.85);
   };
 
-  // Continuous real-time 1 FPS webcam detection loop when toggled on
   useEffect(() => {
     if (!camActive || !continuousLoop) return;
     const timer = setInterval(captureWebcamFrame, 1000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camActive, continuousLoop, autoIncident]);
+  }, [camActive, continuousLoop, autoIncident, preferredBackend, confThresh]);
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -197,8 +241,8 @@ export default function ProjectCamerasPage() {
   return (
     <AppShell projectId={projectId}>
       <PageHeader
-        title="Real Computer Vision Safety Studio & Cameras"
-        subtitle="Hot-loads YOLO11/RT-DETR (.pt/.onnx) in ai/weights/ or runs real OpenCV 4.14 HOG People Detector + ByteTrackLite + Polygon Intrusion."
+        title="Real Neural PPE Safety Studio & Cameras"
+        subtitle="Runs real ONNX Runtime Construction-PPE YOLOv8n (CC-BY-4.0), Megvii YOLOX-Nano (Apache-2.0), or OpenCV HOG + ByteTrackLite."
         badge={<Badge status="ONLINE">{cvStatus?.active_tier || "REAL_CV"}</Badge>}
       />
 
@@ -207,7 +251,7 @@ export default function ProjectCamerasPage() {
 
       <Card className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {!camActive ? (
               <Button size="sm" onClick={startWebcam}><Video className="h-3.5 w-3.5" /> Start Real Webcam</Button>
             ) : (
@@ -221,15 +265,34 @@ export default function ProjectCamerasPage() {
                 <Button size="sm" variant="outline" onClick={stopWebcam}><VideoOff className="h-3.5 w-3.5" /> Stop</Button>
               </>
             )}
+            <Button size="sm" variant="secondary" onClick={runSamplePpeTest} disabled={detecting}>
+              <Sparkles className="h-3.5 w-3.5" /> Test Real PPE Sample
+            </Button>
+            <Button size="sm" variant="outline" onClick={runThreeEngineBenchmark} disabled={benchmarking}>
+              <Cpu className="h-3.5 w-3.5" /> {benchmarking ? "Benchmarking 3 Models..." : "Benchmark 3 Real Engines"}
+            </Button>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-navy-700 bg-navy-900 px-3 py-1.5 text-xs text-slate-200 hover:border-cyan-500/60">
               <Upload className="h-3.5 w-3.5 text-cyan-400" /> Upload Real Photo
               <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
             </label>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input type="checkbox" checked={autoIncident} onChange={(e) => setAutoIncident(e.target.checked)} className="accent-amber-400" />
-            Auto-create PENDING_REVIEW incident on zone intrusion
-          </label>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <select value={preferredBackend} onChange={(e) => setPreferredBackend(e.target.value as any)} className="rounded-lg border border-navy-700 bg-navy-900 px-2 py-1 text-xs">
+              <option value="auto">Auto (PPE YOLOv8n)</option>
+              <option value="ppe_onnx">PPE YOLOv8n ONNX (CC-BY-4.0)</option>
+              <option value="yolox_onnx">YOLOX-Nano ONNX (Apache-2.0)</option>
+              <option value="hog">OpenCV 4.14 HOG (CPU)</option>
+            </select>
+            <label className="inline-flex items-center gap-1.5 text-slate-300">
+              <span>Conf:</span>
+              <input type="range" min={0.15} max={0.75} step={0.05} value={confThresh} onChange={(e) => setConfThresh(parseFloat(e.target.value))} className="w-20 accent-cyan-400" />
+              <span className="font-mono text-cyan-300">{confThresh.toFixed(2)}</span>
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={autoIncident} onChange={(e) => setAutoIncident(e.target.checked)} className="accent-amber-400" />
+              Auto-incident
+            </label>
+          </div>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-3">
@@ -238,7 +301,7 @@ export default function ProjectCamerasPage() {
             {previewUrl && !camActive && <img ref={imgRef} src={previewUrl} alt="Uploaded frame" className="h-full w-full object-contain" />}
             {!camActive && !previewUrl && (
               <div className="p-6 text-center text-xs text-slate-400">
-                Click <strong>Start Real Webcam</strong> or <strong>Upload Real Photo</strong> to execute real OpenCV/ONNX/YOLO inference.<br />
+                Click <strong>Test Real PPE Sample</strong> (CC-BY-4.0), <strong>Start Real Webcam</strong>, or <strong>Upload Real Photo</strong>.<br />
                 Aspect-ratio aligned overlay draws exact bounding boxes &amp; restricted safety zone. Facial recognition is disabled.
               </div>
             )}
@@ -248,13 +311,22 @@ export default function ProjectCamerasPage() {
           <div className="rounded-xl border border-navy-700 bg-navy-900/70 p-4 text-xs space-y-2.5">
             <div className="font-display font-semibold text-white flex items-center gap-1.5"><ShieldAlert className="h-4 w-4 text-amber-400" /> Inference Diagnostics</div>
             {!result ? (
-              <p className="text-slate-400">Active tier: <code className="text-cyan-300">{cvStatus?.active_tier || "checking..."}</code>. Capture or upload a frame to run real detection.</p>
+              <p className="text-slate-400">Active tier: <code className="text-cyan-300">{cvStatus?.active_tier || "checking..."}</code>. Click <strong>Test Real PPE Sample</strong> or capture a frame.</p>
             ) : (
               <>
                 <div><span className="text-slate-400">Backend:</span> <strong className="font-mono text-cyan-300">{result.backend}</strong></div>
                 <div><span className="text-slate-400">Real Latency:</span> <strong className="font-mono text-emerald-300">{result.inference_ms} ms</strong></div>
                 <div><span className="text-slate-400">Detections:</span> <strong className="font-mono text-white">{result.detections?.length ?? 0}</strong></div>
                 <div><span className="text-slate-400">Zone Intrusions:</span> <strong className={`font-mono ${result.zone_intrusions?.length ? "text-red-400" : "text-emerald-300"}`}>{result.zone_intrusions?.length ?? 0}</strong></div>
+                {result.detections?.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {result.detections.slice(0, 8).map((d: any, i: number) => (
+                      <Badge key={i} status={d.cls === "helmet" || d.cls === "safety_vest" ? "COMPLETED" : d.cls.startsWith("no_") ? "CRITICAL" : "ONLINE"}>
+                        {d.cls} {Math.round(d.conf * 100)}%
+                      </Badge>
+                    ))}
+                  </div>
+                )}
                 {result.ppe_evaluations?.length > 0 && (
                   <div className="space-y-1.5 pt-1">
                     <div className="text-[10px] font-mono uppercase text-cyan-300">Spatial PPE Compliance</div>
@@ -279,6 +351,32 @@ export default function ProjectCamerasPage() {
             )}
           </div>
         </div>
+
+        {/* Real 3-Engine Head-to-Head CPU Benchmark Table */}
+        {benchResult?.results && (
+          <div className="mt-5 rounded-xl border border-cyan-500/30 bg-navy-900/80 p-4 overflow-x-auto">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="font-display text-xs font-semibold text-white">Real Measured 3-Engine CPU Benchmark (Same Image Frame)</div>
+              <Badge status="COMPLETED">REAL_CV_BENCHMARK</Badge>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-navy-700 text-[10px] uppercase text-slate-400">
+                <tr><th className="py-1.5 pr-3">Model / Engine</th><th className="py-1.5 pr-3">PPE Support</th><th className="py-1.5 pr-3">Measured Latency</th><th className="py-1.5 pr-3">CPU FPS</th><th className="py-1.5">Detected Classes</th></tr>
+              </thead>
+              <tbody className="divide-y divide-navy-700/60">
+                {benchResult.results.map((r: any) => (
+                  <tr key={r.key}>
+                    <td className="py-1.5 pr-3 font-medium text-cyan-300">{r.label}</td>
+                    <td className="py-1.5 pr-3"><Badge status={r.ppe_capable ? "COMPLETED" : "UNVERIFIED"}>{r.ppe_capable ? "10-CLASS PPE" : "GENERAL"}</Badge></td>
+                    <td className="py-1.5 pr-3 font-mono text-emerald-300">{r.inference_ms} ms</td>
+                    <td className="py-1.5 pr-3 font-mono">{r.fps} fps</td>
+                    <td className="py-1.5 font-mono text-slate-300">{r.detected_classes?.join(", ") || "none"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       {isLoading ? <EmptyState message="Loading cameras..." /> : (

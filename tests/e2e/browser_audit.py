@@ -70,11 +70,11 @@ def main() -> int:
         # 1. Landing Page + Scrollytelling + Live KKT Sandbox
         print("\n=== 1. LANDING PAGE (/) ===", flush=True)
         page.goto(f"{WEB}/", wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(1200)
         h1_loc = page.locator("h1").first
         h1 = h1_loc.inner_text()
         h1_box = h1_loc.bounding_box()
-        ok("ConstructTwinAI" in h1 and h1_box is not None and 0 < h1_box["y"] < 700, "Hero H1 renders inside visible viewport", f"{h1.replace(chr(10), ' ')} y={h1_box['y'] if h1_box else None}")
+        ok("ConstructTwinAI" in h1 and h1_box is not None and 0 < h1_box["y"] < 700, "Hero H1 renders inside visible viewport (0 CLS)", f"{h1.replace(chr(10), ' ')} y={h1_box['y'] if h1_box else None}")
+        page.wait_for_selector("canvas", timeout=15000)
         canvas_count = page.locator("canvas").count()
         ok(canvas_count >= 1, "Hero 3D WebGL canvas mounted", f"count={canvas_count}")
         # Scroll to bottom to verify KKT sandbox loaded live data
@@ -141,22 +141,36 @@ def main() -> int:
         page.wait_for_selector("text=p < 0.001", timeout=20000)
         ok(page.locator("text=p < 0.001").count() > 0, "20-Seed Wilcoxon p < 0.001 rendered")
 
-        # 6. Other Critical Operational & Research Routes
-        print("\n=== 6. ALL KEY WORKSPACE, RESEARCH & ADMIN ROUTES ===")
+        # 6. Interactive Real PPE Sample + Sample ORB-RANSAC Diff + All Workspace/Research/Admin Routes
+        print("\n=== 6. INTERACTIVE CV PPE + ORB DIFF + ALL WORKSPACE, RESEARCH & ADMIN ROUTES ===", flush=True)
+        page.goto(f"{WEB}/projects/{pid}/cameras", wait_until="networkidle", timeout=30000)
+        page.locator("button", has_text="Test Real PPE Sample").click()
+        page.wait_for_selector("text=helmet", timeout=15000)
+        ok(page.locator("text=helmet").count() > 0, "Real Construction-PPE YOLOv8n ONNX detected helmet in /cameras UI")
+
+        page.goto(f"{WEB}/projects/{pid}/progress", wait_until="networkidle", timeout=30000)
+        page.locator("button", has_text="Run Sample Site Diff").click()
+        page.wait_for_selector("text=Changed Area:", timeout=15000)
+        ok(page.locator("text=Changed Area:").count() > 0, "Real OpenCV ORB-RANSAC change heatmap rendered in /progress UI")
+
+        page.goto(f"{WEB}/projects/{pid}/analytics", wait_until="networkidle", timeout=30000)
+        page.wait_for_selector("text=5G MEC vs Edge vs Cloud", timeout=15000)
+        ok(page.locator("text=5G MEC vs Edge vs Cloud").count() > 0, "5G MEC Pareto & aggregated RTT analytics rendered")
+
+        page.goto(f"{WEB}/research", wait_until="networkidle", timeout=30000)
+        ok(page.locator("text=Official 8/8 5G Technical KPI Scorecard").count() > 0, "REV WIC 2026 8/8 5G KPI Scorecard rendered on /research")
+
         sub_routes = [
+            f"/projects/{pid}",
             f"/projects/{pid}/bim",
-            f"/projects/{pid}/progress",
             f"/projects/{pid}/safety",
-            f"/projects/{pid}/cameras",
             f"/projects/{pid}/iot",
             f"/projects/{pid}/equipment",
-            f"/projects/{pid}/analytics",
             f"/projects/{pid}/reports",
             f"/projects/{pid}/team",
             "/ai-assistant",
             "/alerts",
             "/tasks",
-            "/research",
             "/research/models",
             "/research/datasets",
             "/research/experiments",

@@ -1,6 +1,6 @@
 # ConstructTwinAI-5G — Honest Project Status Matrix
 
-Last updated: `2026-12-30` (v1.5.0-real)
+Last updated: `2026-12-31` (v1.6.0-real)
 
 Status labels:
 - **IMPLEMENTED** — Real working code in repository.
@@ -30,7 +30,7 @@ Status labels:
 | AI-M3 Real Visual Change Detection & WBS | `TESTED` | Real OpenCV ORB + RANSAC Homography Before/After photo change heatmap (`visual_change.py`) + engineer-verified component progress weights |
 | AI-M4 3D Reconstruction / Gaussian Splatting | `PLANNED` | Documented module only; scale/RMSE validation required |
 | AI-M5 Equipment Anomaly & rFFT Spectral Diagnostics | `TESTED` | Ensemble `IsolationForest + Robust MAD + Page-CUSUM` drift + **real NumPy `rFFT` vibration spectrum** + empirical p-value (no RUL claims) |
-| AI-M6 v5 Lyapunov + KKT + 3GPP RF/Handover & Rel-17 Energy | `TESTED` / `SIMULATED` | Covers **all 8/8 REV WIC 2026 5G KPIs**: 20-seed Wilcoxon (`p < 0.001 ***`), 3GPP TR 38.901 Vietnam `n78`/`n41`/`n28` RF, **3GPP TS 38.331 5G DC Walk-Test (`0%` outage, `0` ping-pongs)**, **Rel-17 eDRX/PSM energy (`-77.9%` mW)** + real `MEASURED` browser probe |
+| AI-M6 v5 Lyapunov + KKT + 3GPP RF/Handover + MEC Pareto & Energy | `TESTED` / `SIMULATED` | Covers **all 8/8 REV WIC 2026 5G KPIs**: 20-seed Wilcoxon (`p < 0.001 ***`), 3GPP TR 38.901 Vietnam RF, 3GPP TS 38.331 5G DC Walk-Test, **M/G/1 5G MEC vs Edge vs ROI-Split Pareto (`-87.9%` UL)**, Rel-17 energy (`-77.9%` mW) + real `MEASURED` browser probe |
 | Live WebSocket 3D Twin Sync + Headless Chrome E2E Audit | `TESTED` | Post-commit thread-safe WS push + measured sync latency (ms) + `verify_live_demo.py` + **`tests/e2e/browser_audit.py` (real Chrome/Playwright E2E)** |
 | Literature Review & `#cong-nghe-5g` Dossier | `IMPLEMENTED` | 8 verified Q1/Q2/A* citations (`research/literature-review/LITERATURE_REVIEW.md`) + `docs/competition/REV_WIC_2026_5G_DEEP_DIVE.md` |
 | AI-M7 Digital Twin State Fusion | `TESTED` | Idempotency dedup, out-of-order check, reliability weighting, staleness flags |

@@ -71,22 +71,28 @@ _tracker_registry: dict[str, ByteTrackLite] = {}
 _hog_instance = None
 _cached_yolo_path: str | None = None
 _cached_yolo_model = None
-_cached_ort_path: str | None = None
-_cached_ort_sess = None
+_ort_session_cache: dict[str, Any] = {}
 
 
-def _select_onnx_weight(weights_dir: Path) -> Path | None:
+def _select_onnx_weight(weights_dir: Path, preferred: str = "auto") -> Path | None:
     if not weights_dir.exists():
         return None
     candidates = sorted(weights_dir.glob("*.onnx"))
     if not candidates:
         return None
-    # Priority 1: Construction PPE / SH17 fine-tuned ONNX models
+    if preferred == "yolox_onnx":
+        for c in candidates:
+            if "yolox" in c.name.lower():
+                return c
+    if preferred == "ppe_onnx":
+        for c in candidates:
+            if any(k in c.name.lower() for k in ("sh17", "ppe", "safety")):
+                return c
+    # Default auto priority: Construction PPE / SH17 fine-tuned ONNX models first
     for c in candidates:
         low = c.name.lower()
         if any(k in low for k in ("sh17", "ppe", "safety")):
             return c
-    # Priority 2: Generic COCO neural detector (e.g. yolox_nano.onnx)
     return candidates[0]
 
 
@@ -108,14 +114,13 @@ def _get_yolo(weights_dir: Path):
         return None
 
 
-def _get_ort_session(weights_dir: Path):
-    global _cached_ort_path, _cached_ort_sess
-    target_path = _select_onnx_weight(weights_dir)
+def _get_ort_session(weights_dir: Path, preferred: str = "auto"):
+    target_path = _select_onnx_weight(weights_dir, preferred=preferred)
     if target_path is None:
         return None, None
     target = str(target_path)
-    if target == _cached_ort_path and _cached_ort_sess is not None:
-        return _cached_ort_sess, target_path.name
+    if target in _ort_session_cache:
+        return _ort_session_cache[target], target_path.name
     try:
         import onnxruntime as ort  # type: ignore
 
@@ -123,8 +128,7 @@ def _get_ort_session(weights_dir: Path):
         opts.intra_op_num_threads = 4
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         sess = ort.InferenceSession(target, sess_options=opts, providers=["CPUExecutionProvider"])
-        _cached_ort_sess = sess
-        _cached_ort_path = target
+        _ort_session_cache[target] = sess
         return sess, target_path.name
     except Exception:
         return None, None
@@ -349,6 +353,7 @@ def run_real_frame_detection(
     zone_polygon_norm: list[tuple[float, float]] | None = None,
     weights_dir: Path | None = None,
     conf_threshold: float = 0.30,
+    preferred_backend: str = "auto",
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     try:
@@ -368,8 +373,8 @@ def run_real_frame_detection(
     ppe_weights_loaded = False
     wdir = weights_dir or (ROOT / "ai" / "weights")
 
-    # Tier 1: Hot-detected Ultralytics *.pt
-    yolo = _get_yolo(wdir)
+    # Tier 1: Hot-detected Ultralytics *.pt (only in auto mode)
+    yolo = _get_yolo(wdir) if preferred_backend == "auto" else None
     if yolo is not None:
         backend = f"ultralytics:{Path(str(getattr(yolo, 'ckpt_path', 'custom.pt'))).name}"
         ppe_weights_loaded = True
@@ -384,7 +389,7 @@ def run_real_frame_detection(
                 detections.append(Detection(str(names.get(cls_id, cls_id)).lower(), conf, (xyxy[0], xyxy[1], xyxy[2], xyxy[3])))
     else:
         # Tier 2: Real ONNX Runtime neural CNN (Construction PPE YOLOv8n CC-BY-4.0 or YOLOX-Nano Apache-2.0)
-        ort_sess, onnx_name = _get_ort_session(wdir)
+        ort_sess, onnx_name = (None, None) if preferred_backend == "hog" else _get_ort_session(wdir, preferred=preferred_backend)
         if ort_sess is not None and onnx_name is not None:
             import onnxruntime as ort  # type: ignore
 
@@ -469,4 +474,44 @@ def run_real_frame_detection(
         "ppe_evaluations": ppe_evals,
         "zone_intrusions": zone_intrusions,
         "privacy_notice": "Facial recognition is strictly disabled.",
+    }
+
+
+def benchmark_cv_backends(image_bytes: bytes, conf_threshold: float = 0.25) -> dict[str, Any]:
+    """
+    Run ALL locally available real CV backends back-to-back on the exact same uploaded
+    image (pre-warming ONNX/HOG handles first so wall-clock times measure steady-state
+    real inference latency fairly, zero synthetic timing).
+    """
+    wdir = ROOT / "ai" / "weights"
+    _get_ort_session(wdir, preferred="ppe_onnx")
+    _get_ort_session(wdir, preferred="yolox_onnx")
+    _get_hog()
+    rows: list[dict[str, Any]] = []
+    for key, label in (
+        ("ppe_onnx", "Construction-PPE YOLOv8n ONNX (CC-BY-4.0)"),
+        ("yolox_onnx", "Megvii YOLOX-Nano ONNX (Apache-2.0)"),
+        ("hog", "OpenCV 4.14 HOG People Detector (CPU)"),
+    ):
+        res = run_real_frame_detection(
+            image_bytes,
+            camera_key=f"bench-{key}",
+            conf_threshold=conf_threshold,
+            preferred_backend=key,
+        )
+        ms = max(0.1, float(res.get("inference_ms", 0.0)))
+        rows.append({
+            "key": key,
+            "label": label,
+            "backend": res.get("backend"),
+            "ppe_capable": bool(res.get("ppe_weights_loaded")),
+            "inference_ms": round(ms, 2),
+            "fps": round(1000.0 / ms, 1),
+            "detections_count": len(res.get("detections", [])),
+            "detected_classes": sorted({d["cls"] for d in res.get("detections", [])}),
+        })
+    return {
+        "data_source": "REAL_CV_BENCHMARK",
+        "note": "Real steady-state CPU wall-clock timings measured on the submitted image frame (zero synthetic latency).",
+        "results": rows,
     }
