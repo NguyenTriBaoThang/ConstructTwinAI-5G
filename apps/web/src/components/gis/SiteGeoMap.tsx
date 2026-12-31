@@ -28,6 +28,8 @@ export function SiteGeoMap({ geojson, className = "h-[360px] w-full" }: SiteGeoM
     const center: [number, number] = geojson.metadata?.center || [106.7717, 10.8505];
 
     try {
+      // Point MapLibre v6 ES module worker explicitly to /public so Next.js Webpack never mangles worker URL
+      maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
       const map = new maplibregl.Map({
         container: containerRef.current,
         center,
