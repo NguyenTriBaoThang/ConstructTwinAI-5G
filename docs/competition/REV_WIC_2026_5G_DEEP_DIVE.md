@@ -13,7 +13,7 @@ Official reference: [https://revwic.vn/#cong-nghe-5g](https://revwic.vn/#cong-ng
 ## 2. Why 5G over 4G LTE / Wi-Fi 6 / NB-IoT?
 
 - **vs. Fiber / Wired Ethernet:** Construction sites reconfigure floors, cranes, and fences weekly; cabling is expensive and hazardous.
-- **vs. 4G LTE:** Limited uplink density & higher radio latency floor during multi-camera bursts; ConstructTwinAI-5G uses **4G LTE as automatic outdoor failover**.
+- **4G LTE** is a candidate fallback. Use the [HTTP field protocol](HTTP_FIELD_TEST.vi.md) to compare application timing on each access network. Switching networks requires the operator or an appropriately configured gateway.
 - **vs. Wi-Fi 6:** Great for fixed site-office backhaul and local ESP32 gateway hops, poor macro mobility across changing steel-core floors; used as **local access layer** feeding the 5G CPE gateway.
 - **vs. NB-IoT / LoRa:** Excellent ultra-low-power mMTC penetration, cannot carry eMBB video or sub-second alerts; ideal **secondary telemetry lane** for curing/environmental nodes.
 
@@ -54,9 +54,9 @@ Evaluated over exact Saigon Tech Tower 3D AABB geometry (rooftop gNB at `(2.2, 2
 | **`n28` (B2–B2')** | Viettel Low-Band | 0.75 GHz / 10 MHz FDD | 29.91 dB | +28.51 dB | 7.96 Mbps | 0.0% |
 | **LTE B3 (Baseline)** | Reference 4G | 1.80 GHz / 20 MHz FDD | 28.43 dB | +11.47 dB | 15.61 Mbps | 0.0% |
 
-**Key Engineering Finding (`3GPP_SIMULATED`):** Mid-band C-band 5G (`n78`, 100 MHz) delivers high outdoor eMBB uplink (`~19.9 Mbps/UE` on cranes/gates) but suffers severe deep-shadow attenuation behind reinforced-concrete shear cores and multi-slab interiors (`-5.8` to `-6.6 dB`). Pairing **C-band `n78`/`n41`** outdoors with **low-band `n28`/4G fallback + AI-M6 Lyapunov semantic transmission & Store-and-Forward** eliminates safety blind spots on Vietnamese high-rise construction sites.
+In this simulation the core minimum SINR is lower on n78 than on the LTE reference link. This motivates a field test at the gate, on an open floor and inside the core. Coverage, continuity and alert delivery at an actual construction site remain unverified.
 
-## 5. 3GPP TS 38.331 5G Mobility Walk-Test & Rel-17 IoT Energy Budget (All 8/8 REV WIC KPIs)
+## 5. 3GPP TS 38.331 mobility and Rel-17 IoT energy simulations
 
 Source: [`research/results/handover_5g_walk_simulated.json`](../../research/results/handover_5g_walk_simulated.json) & [`services/api/app/services/handover_5g.py`](../../services/api/app/services/handover_5g.py)
 
@@ -74,17 +74,17 @@ Evaluated along an 80-step 3D mobile inspector trajectory (South Gate → West S
 - Fixed Periodic MQTT (5s, Light Sleep): `45.56 mW` (`16.9 days`)
 - **`AI_M6_DELTA_EDRX_PSM` (-72% mMTC delta + Rel-17 PSM):** **`10.09 mW`** (**`-77.9%` power saving**, **`76.4 days / 2.5 months`** battery life).
 
-## 6. Fallback & Continuity Plan (No Single Point of Failure)
+## 6. Proposed fallback and continuity plan
 
 1. Primary: 5G CPE/Router uplink (when available)
 2. Failover 1: 4G LTE outdoor modem
 3. Failover 2: Site-office Wi-Fi 6 / wired backhaul
 4. Complete Outage: Edge **store-and-forward queue** with sequence numbers & idempotency keys (`AI-M7`), Digital Twin UI explicitly marks assets **`STALE`** after `120 s` without fresh observation.
 
-## 5. Grand Finale 5-Minute Live Demo Script (Targeting 35/100 PoC Criteria)
+## 7. Five-minute demonstration
 
 1. **0:00–1:00:** Scroll the landing page (`/`) — live 3D tower floor dissection (`CT-FL1`..`CT-FL6`) + animated 5G IMT-2020 packet arcs.
 2. **1:00–2:00:** Open `/demo` — jump between `Tower Crane`, `Excavator`, `West Scaffold`, `5G CPE Mast` camera presets; show floor isolation, distance measure & safety zones.
 3. **2:00–3:00:** Sign in as `Project Manager` → `/projects/[id]/iot` → click **Trigger Spike (SIM)** → show real-time Digital Twin fusion + `IsolationForest + CUSUM` ensemble anomaly score!
-4. **3:00–4:00:** Open `/projects/[id]/network` → run **120-Slot Handover Trace** comparing `FIXED_BITRATE` vs `LYAPUNOV_SEMANTIC` (live AoI & Delivery curves!) + IMT-2020 matrix.
-5. **4:00–5:00:** Switch to `Observer` → verify mutation API returns `403`, then trigger RAG prompt-injection guard (`"shutdown crane"`) and export a real PDF report!
+4. **3:00–4:00** Open `/projects/[id]/network`, run the HTTP test and export raw data. Identify the target and state whether the session was local. Show field comparisons only if collected.
+5. **4:00–5:00** Adjust camera load, inspect the matched rounds and open the simulation tab for the blackout trace. Explain what the operator can do if both cellular links fail.

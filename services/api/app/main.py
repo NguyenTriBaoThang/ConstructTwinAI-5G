@@ -58,6 +58,21 @@ cors_regex = (
     else None
 )
 
+@app.middleware("http")
+async def security_and_rate_limit_middleware(request: Request, call_next):
+    ip = request.client.host if request.client else "unknown"
+    if not api_rate_limiter.allow(ip):
+        return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded."},
+                            headers={"Retry-After": str(api_rate_limiter.window_seconds)})
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+    return response
+
+
+# Handle browser preflights before charging the API quota and expose 429 to allowed origins.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -66,19 +81,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.middleware("http")
-async def security_and_rate_limit_middleware(request: Request, call_next):
-    ip = request.client.host if request.client else "unknown"
-    if not api_rate_limiter.allow(ip):
-        return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded."})
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
-    return response
 
 
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)

@@ -15,7 +15,7 @@ export default function ResearchOverviewPage() {
   ];
 
   const revWicKpis = [
-    ["1. Uplink / Downlink Throughput", "KKT Multi-Slice eMBB Water-Filling + Real Browser Probe + ROI-Split 5G MEC (-87.9% UL)", "MEASURED + SIMULATED", "/research/experiments"],
+    ["1. Uplink / Downlink Throughput", "Site network · Compare HTTP RTT at idle and during uploads, export raw samples. Network labels are self-reported.", "HTTP PROBE", "/projects"],
     ["2. End-to-End Latency", "Real WebSocket 3D Push Sync (ms) + Real ONNX CPU Timing + M/G/1 MEC Pareto", "MEASURED + ANALYTICAL", "/research/experiments"],
     ["3. Reliability & Outage Recovery", "OUTAGE_BLACKOUT Store-and-Forward (100% event recovery, 0 dropped) + Idempotency", "TESTED + SIMULATED", "/research/experiments"],
     ["4. Mobility & Vertical Handover", "3GPP TS 38.331 Event A3 & 5G Dual-Connectivity (n78+n41/n28): 0% outage, 0 ping-pong", "3GPP_SIMULATED", "/demo"],
@@ -30,7 +30,7 @@ export default function ResearchOverviewPage() {
       <div className="mx-auto max-w-6xl px-5 py-12">
         <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm text-cyan-400 hover:text-cyan-300"><ArrowLeft className="h-4 w-4" /> Back to Home</Link>
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <Badge status="IMPLEMENTED">REV WIC 2026 • 8/8 5G KPIs</Badge>
+          <Badge status="IMPLEMENTED">REV WIC 2026 • 5G research</Badge>
           <Badge status="EXPERIMENTAL">Research Framework</Badge>
         </div>
         <h1 className="font-display text-3xl font-bold text-white">Research Framework &amp; REV WIC 2026 Technical Verification</h1>
@@ -54,14 +54,13 @@ export default function ResearchOverviewPage() {
           </Link>
         </div>
 
-        {/* REV WIC 2026 8/8 Official 5G Technical KPI Verification Scorecard */}
         <Card className="mt-8 border-cyan-500/35 overflow-x-auto">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Radio className="h-4 w-4 text-cyan-400" />
-              <h2 className="font-display text-base font-bold text-white">REV WIC 2026 — Official 8/8 5G Technical KPI Scorecard</h2>
+              <h2 className="font-display text-base font-bold text-white">ConstructTwinAI · Eight engineering evaluation areas</h2>
             </div>
-            <Badge status="COMPLETED">revwic.vn/#cong-nghe-5g</Badge>
+            <a href="https://revwic.vn/#cong-nghe-5g" className="text-xs text-cyan-300 hover:underline">REV WIC 2026 guidelines ↗</a>
           </div>
           <table className="w-full text-left text-xs">
             <thead className="border-b border-navy-700 text-[11px] uppercase text-slate-400">

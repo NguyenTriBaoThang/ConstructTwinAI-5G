@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import sys
 import time
 import uuid
@@ -100,12 +101,13 @@ async def run_live_audit() -> int:
         async with websockets.connect(ws_url) as ws:
             hello = json.loads(await asyncio.wait_for(ws.recv(), timeout=5.0))
             check(hello.get("type") == "CONNECTED", "WS authenticated connect")
+            trace_id = uuid.uuid4().hex
             t0 = time.perf_counter()
             tr = await client.post(
                 f"{API}/projects/{pid}/telemetry",
                 json={
                     "device_code": "DEV-EXC-01",
-                    "sequence_num": int(time.time()) % 100000,
+                    "trace_id": trace_id,
                     "idempotency_key": f"live-e2e:{uuid.uuid4().hex[:8]}",
                     "temperature_c": 71.2,
                     "vibration_mms": 9.6,
@@ -115,7 +117,14 @@ async def run_live_audit() -> int:
                 },
                 headers=hdrs,
             )
-            ev = json.loads(await asyncio.wait_for(ws.recv(), timeout=5.0))
+            async def matching_event():
+                async for frame in ws:
+                    event = json.loads(frame)
+                    if event.get("trace_id") == trace_id:
+                        return event
+                raise RuntimeError("WebSocket closed before telemetry acknowledgement")
+
+            ev = await asyncio.wait_for(matching_event(), timeout=5.0)
             sync_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             check(tr.status_code == 201 and ev.get("type") == "ASSET_STATE_UPDATED", "Live telemetry -> WebSocket 3D push", f"REAL measured sync = {sync_ms} ms, status={ev.get('status')}")
 
@@ -157,9 +166,16 @@ async def run_live_audit() -> int:
         wr = await client.get(f"{API}/ai/experiments/significance?n_seeds=20")
         check(wr.status_code == 200 and len(wr.json()["results"]) == 6, "20-seed Wilcoxon significance", wr.json()["statistical_test"])
 
-        # Real probe record (MEASURED)
-        pr = await client.post(f"{API}/projects/{pid}/network/probe-record", json={"profile": "LIVE_LOOPBACK_TEST", "rtt_ms": 2.4, "jitter_ms": 0.4, "packet_loss_pct": 0.0, "uplink_mbps": 120.0, "downlink_mbps": 140.0}, headers=hdrs)
-        check(pr.status_code == 201 and pr.json()["mode"] == "MEASURED", "Real MEASURED probe saved", f"bitrate={pr.json()['lyapunov_decision']['video_bitrate_kbps']}kbps")
+        # Exercise the HTTP transport. Browser capture and persistence are covered by browser_audit.py.
+        probe = f"{API}/projects/{pid}/network"
+        payload = os.urandom(512 * 1024)
+        start = time.perf_counter()
+        upload = await client.post(f"{probe}/probe-upload", content=payload, headers=hdrs)
+        seconds = time.perf_counter() - start
+        check(upload.status_code == 200 and upload.json()["received_bytes"] == len(payload),
+              "Loopback upload acknowledged", f"{len(payload) * 8 / seconds / 1e6:.2f} Mbps")
+        download = await client.get(f"{probe}/probe-ping?size_kb=512", headers=hdrs)
+        check(download.status_code == 200 and len(download.content) == len(payload), "Loopback download complete")
 
         # Report exports by type
         for rtype, expect_col in [("PROGRESS", "WBS"), ("SAFETY", "Severity"), ("NETWORK", "RTT ms"), ("EQUIPMENT", "Work Order"), ("DAILY", "Category")]:

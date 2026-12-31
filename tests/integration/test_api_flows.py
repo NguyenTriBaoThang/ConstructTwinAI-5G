@@ -23,7 +23,7 @@ def _login(client: TestClient, email: str, password: str) -> dict:
     return r.json()
 
 
-def test_full_operational_workflows():
+def test_full_operational_workflows(monkeypatch):
     with TestClient(app) as client:
         # 1. Health & readiness
         assert client.get("/api/v1/health").status_code == 200
@@ -47,12 +47,19 @@ def test_full_operational_workflows():
         assert any(a["asset_code"] == "CT-CRANE-01" for a in twin["assets"])
 
         # 4. Telemetry ingestion + idempotency deduplication
+        from app.core.websocket import ws_manager
+        messages = []
+        monkeypatch.setattr(ws_manager, "broadcast_sync", lambda project, event: messages.append((project, event)))
         idem = "pytest-idem-key-001"
         payload = {"device_code": "DEV-CRANE-01", "sequence_num": 500, "idempotency_key": idem, "temperature_c": 41.2, "vibration_mms": 2.4, "data_source": "SIMULATED"}
+        payload["trace_id"] = uuid.uuid4().hex
         t1 = client.post(f"/api/v1/projects/{pid}/telemetry", json=payload, headers=headers)
         assert t1.status_code == 201 and t1.json()["applied"] is True
         t2 = client.post(f"/api/v1/projects/{pid}/telemetry", json=payload, headers=headers)
         assert t2.status_code == 201 and t2.json()["applied"] is False
+        assert len(messages) == 1 and messages[0][0] == pid
+        assert messages[0][1]["trace_id"] == payload["trace_id"]
+        monkeypatch.undo()
 
         # 5. AI-M6 v2 network strategy comparison (6 strategies incl. LYAPUNOV_SEMANTIC) + trace + IMT-2020
         cmp = client.post(f"/api/v1/projects/{pid}/network/compare", json={"bandwidth_mbps": 1.2, "rtt_ms": 110.0, "packet_loss_pct": 3.0, "jitter_ms": 20.0, "event_severity": "CRITICAL"}, headers=headers)

@@ -2,25 +2,66 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { AreaChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { Activity, BatteryCharging, Gauge, Navigation, Radio, Signal, Sliders, Zap } from "lucide-react";
+import { BatteryCharging, Navigation, Radio, Signal, Sliders, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Badge, Button, Card, PageHeader } from "@/components/ui/Primitives";
-import { apiFetch, getApiBase, getStoredTokens } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
+import { useAppStore } from "@/store/useAppStore";
+import { ProbePanel } from "@/components/network/ProbePanel";
+import type { ProbeRun } from "@/lib/linkProbe";
 
 export default function ProjectNetworkPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const qc = useQueryClient();
-  const [bw, setBw] = useState(1.2);
-  const [rtt, setRtt] = useState(115);
-  const [loss, setLoss] = useState(3.5);
-  const [jitter, setJitter] = useState(26);
+  const vi = useAppStore(s => s.locale === "vi");
+  const [lab, setLab] = useState(false);
+  const [preset, setPreset] = useState<ProbeRun | null>(null);
+  const { data: measurements = [] } = useQuery({ queryKey: ["network", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/network`) });
+
+  return (
+    <AppShell projectId={projectId}>
+      <PageHeader
+        title={vi ? "Mạng công trường" : "Site network"}
+        subtitle={vi ? "Đối chiếu 5G, 4G và Wi-Fi với cùng máy chủ đích." : "Compare 5G, 4G and Wi-Fi against the same API target."}
+        action={<div className="inline-flex gap-1 rounded-xl border border-navy-700 bg-navy-900 p-1">
+          <Button size="sm" variant={!lab ? "primary" : "outline"} aria-pressed={!lab} onClick={() => setLab(false)}>{vi ? "Đo thực tế" : "Link test"}</Button>
+          <Button data-testid="simulation-tab" size="sm" variant={lab ? "primary" : "outline"} aria-pressed={lab} onClick={() => { if (!lab) { setPreset(null); setLab(true); } }}>{vi ? "Mô phỏng 5G" : "5G simulation"}</Button>
+        </div>}
+      />
+      <div hidden={lab}>
+        <ProbePanel key={projectId} projectId={projectId} onApply={run => { setPreset(run); setLab(true); }} />
+      {measurements.length > 0 && (
+        <Card className="mt-5">
+          <h2 className="mb-3 font-display text-sm font-semibold text-white">{vi ? "Lịch sử dự án" : "Project history"}</h2>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 text-xs">
+            {measurements.slice(0, 8).map((m) => (
+              <div key={m.id} className={`rounded-lg border p-3 space-y-1 ${m.mode === "MEASURED" ? "border-emerald-500/50 bg-emerald-500/5" : "border-navy-700 bg-navy-900/70"}`}>
+                <div className="flex justify-between flex-wrap gap-1"><span className="font-mono text-cyan-400 truncate">{m.profile}</span><Badge status={m.mode === "MEASURED" ? "COMPLETED" : "SIMULATED"}>{m.source === "BROWSER_HTTP_V1" ? "HTTP" : m.source ?? m.mode}</Badge></div>
+                <div className="truncate text-[11px] text-slate-400">{new Date(m.measured_at).toLocaleString(vi ? "vi-VN" : "en-GB")} {m.campaign && `· ${m.campaign}`}</div>
+                <div>RTT: <strong className="font-mono">{m.rtt_ms} ms</strong> • Jitter: <strong className="font-mono">{m.jitter_ms} ms</strong></div>
+                <div>UL/DL: <strong className="font-mono">{m.uplink_mbps}/{m.downlink_mbps} Mbps</strong></div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      </div>
+      {lab && <SimulationLab key={preset?.id ?? projectId} projectId={projectId} preset={preset} />}
+    </AppShell>
+  );
+}
+
+function SimulationLab({ projectId, preset }: { projectId: string; preset: ProbeRun | null }) {
+  const maxBw = Math.min(5000, Math.max(50, Math.ceil(preset?.uplink_mbps ?? 0)));
+  const maxRtt = Math.min(5000, Math.max(300, Math.ceil(preset?.rtt_ms ?? 0)));
+  const [bw, setBw] = useState(preset ? Math.min(maxBw, Math.max(0.1, Number(preset.uplink_mbps.toFixed(1)))) : 1.2);
+  const [rtt, setRtt] = useState(preset ? Math.min(maxRtt, Math.max(1, Math.round(preset.rtt_ms))) : 115);
+  const [loss, setLoss] = useState(preset ? 0 : 3.5);
+  const [jitter, setJitter] = useState(preset ? Math.min(1000, Math.round(preset.jitter_ms)) : 26);
   const [severity, setSeverity] = useState<"LOW" | "MEDIUM" | "HIGH" | "CRITICAL">("CRITICAL");
   const [scenario, setScenario] = useState<"CRANE_HANDOVER_5G_4G" | "OUTAGE_BLACKOUT">("OUTAGE_BLACKOUT");
-  const [probeLabel, setProbeLabel] = useState("REAL_BROWSER_LINK");
-  const [probing, setProbing] = useState(false);
-  const [probeResult, setProbeResult] = useState<any>(null);
   const [sliceMbps, setSliceMbps] = useState(4.5);
   const [mmtcNodes, setMmtcNodes] = useState(120);
   const [rfBand, setRfBand] = useState("VNPT_N78_3750");
@@ -28,7 +69,6 @@ export default function ProjectNetworkPage() {
   const [iotInterval, setIotInterval] = useState(5);
   const [deltaPct, setDeltaPct] = useState(72);
 
-  const { data: measurements = [] } = useQuery({ queryKey: ["network", projectId], queryFn: () => apiFetch<any[]>(`/projects/${projectId}/network`) });
   const { data: imt } = useQuery({ queryKey: ["imt2020", projectId], queryFn: () => apiFetch<any>(`/projects/${projectId}/network/imt2020-matrix`) });
   const { data: trace, refetch: runTrace, isFetching: tracing } = useQuery({
     queryKey: ["trace", projectId, scenario],
@@ -61,76 +101,6 @@ export default function ProjectNetworkPage() {
     mutationFn: () => apiFetch<any>(`/projects/${projectId}/network/significance?n_seeds=20&scenario=${scenario}`),
   });
 
-  // REAL Browser-to-Server RTT, Jitter, Loss, Uplink & Downlink Measurement Probe!
-  const runRealProbe = async () => {
-    setProbing(true);
-    setProbeResult(null);
-    try {
-      const { access } = getStoredTokens();
-      const hdrs: Record<string, string> = access ? { Authorization: `Bearer ${access}` } : {};
-      const rtts: number[] = [];
-      let fails = 0;
-
-      const base = getApiBase();
-      // 1. 6 timed ping echoes for real RTT, jitter & loss
-      for (let i = 0; i < 6; i++) {
-        const t0 = performance.now();
-        try {
-          const r = await fetch(`${base}/projects/${projectId}/network/probe-ping?size_kb=0&_=${Date.now()}`, { headers: hdrs, cache: "no-store" });
-          if (r.ok) rtts.push(performance.now() - t0);
-          else fails++;
-        } catch {
-          fails++;
-        }
-      }
-      const meanRtt = rtts.length ? rtts.reduce((a, b) => a + b, 0) / rtts.length : 500;
-      const jit = rtts.length > 1
-        ? rtts.slice(1).reduce((acc, v, idx) => acc + Math.abs(v - rtts[idx]), 0) / (rtts.length - 1)
-        : 0;
-      const lossPct = (fails / 6) * 100;
-
-      // 2. Real 512 KB downlink measurement
-      const dlBytes = 512 * 1024;
-      const td0 = performance.now();
-      const dRes = await fetch(`${base}/projects/${projectId}/network/probe-ping?size_kb=512&_=${Date.now()}`, { headers: hdrs, cache: "no-store" });
-      await dRes.arrayBuffer();
-      const dlSec = Math.max(0.002, (performance.now() - td0) / 1000);
-      const dlMbps = Math.min(2000, (dlBytes * 8) / (dlSec * 1_000_000));
-
-      // 3. Real 512 KB uplink measurement
-      const payload = new Uint8Array(dlBytes);
-      const tu0 = performance.now();
-      await fetch(`${base}/projects/${projectId}/network/probe-upload`, {
-        method: "POST",
-        headers: { ...hdrs, "Content-Type": "application/octet-stream" },
-        body: payload,
-      });
-      const ulSec = Math.max(0.002, (performance.now() - tu0) / 1000);
-      const ulMbps = Math.min(2000, (dlBytes * 8) / (ulSec * 1_000_000));
-
-      // 4. Persist as MEASURED and run live LYAPUNOV_SEMANTIC!
-      const saved = await apiFetch<any>(`/projects/${projectId}/network/probe-record`, {
-        method: "POST",
-        body: JSON.stringify({
-          profile: probeLabel,
-          rtt_ms: Number(meanRtt.toFixed(2)),
-          jitter_ms: Number(jit.toFixed(2)),
-          packet_loss_pct: Number(lossPct.toFixed(1)),
-          uplink_mbps: Number(ulMbps.toFixed(2)),
-          downlink_mbps: Number(dlMbps.toFixed(2)),
-        }),
-      });
-      setProbeResult(saved);
-      setBw(Math.min(50, Math.max(0.3, Number(ulMbps.toFixed(1)))));
-      setRtt(Math.min(300, Math.max(8, Math.round(meanRtt))));
-      qc.invalidateQueries({ queryKey: ["network", projectId] });
-    } catch (e: any) {
-      setProbeResult({ error: e.message || "Real probe failed." });
-    } finally {
-      setProbing(false);
-    }
-  };
-
   const compareMut = useMutation({
     mutationFn: () =>
       apiFetch<any>(`/projects/${projectId}/network/compare`, {
@@ -153,55 +123,21 @@ export default function ProjectNetworkPage() {
   }));
 
   return (
-    <AppShell projectId={projectId}>
-      <PageHeader
-        title="5G Real Link Probe & AI-M6 v2 Lyapunov Lab"
-        subtitle="Measure your REAL Wi-Fi / 4G / 5G hotspot link directly (persisted as MEASURED) and benchmark against simulated outage/handover traces."
-        badge={<Badge status="ONLINE">MEASURED + SIMULATED</Badge>}
-      />
-
-      {/* REAL BROWSER-TO-SERVER 5G/4G/Wi-Fi PROBE */}
-      <Card className="mb-6 border-emerald-500/35">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Gauge className="h-4 w-4 text-emerald-400" />
-              <h2 className="font-display text-sm font-semibold text-white">Real Live Browser-to-Server Link Probe</h2>
-              <Badge status="COMPLETED">MEASURED (REAL LINK)</Badge>
-            </div>
-            <p className="text-[11px] text-slate-400">Connect your phone 5G hotspot or Wi-Fi and click Measure to persist real RTT, jitter, uplink/downlink Mbps and drive Lyapunov adaptation.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <select value={probeLabel} onChange={(e) => setProbeLabel(e.target.value)} className="rounded-lg border border-navy-700 bg-navy-900 px-2.5 py-1.5 text-xs">
-              <option value="REAL_5G_HOTSPOT">REAL_5G_HOTSPOT</option>
-              <option value="REAL_4G_LTE">REAL_4G_LTE</option>
-              <option value="REAL_WIFI">REAL_WIFI</option>
-              <option value="REAL_BROWSER_LINK">REAL_BROWSER_LINK</option>
-            </select>
-            <Button size="sm" onClick={runRealProbe} disabled={probing}>
-              <Activity className="h-3.5 w-3.5" /> {probing ? "Measuring..." : "Run Real Link Probe"}
-            </Button>
-          </div>
-        </div>
-        {probeResult && !probeResult.error && (
-          <div className="grid gap-3 sm:grid-cols-4 text-xs rounded-lg bg-navy-900 p-3">
-            <div><span className="text-slate-400">Real RTT:</span> <strong className="font-mono text-emerald-300">{probeResult.rtt_ms} ms</strong></div>
-            <div><span className="text-slate-400">Real Jitter:</span> <strong className="font-mono text-cyan-300">{probeResult.jitter_ms} ms</strong></div>
-            <div><span className="text-slate-400">Real Uplink:</span> <strong className="font-mono text-amber-300">{probeResult.uplink_mbps} Mbps</strong></div>
-            <div><span className="text-slate-400">Lyapunov Action:</span> <strong className="font-mono text-white">{probeResult.lyapunov_decision.video_bitrate_kbps} kbps / {probeResult.lyapunov_decision.inference_location}</strong></div>
-          </div>
-        )}
-        {probeResult?.error && <div className="text-xs text-red-400">{probeResult.error}</div>}
-      </Card>
-
+    <>
+      <div className="mb-5 flex flex-wrap items-center gap-3 text-xs text-slate-300">
+        <Badge status="SIMULATED">SIMULATED</Badge>
+        {preset ? <span>HTTP · {preset.profile} / {preset.campaign} · Inputs rounded to slider limits. Packet loss is an assumption.</span>
+          : <span>Analytical scenarios only. No carrier slicing, QoS or availability guarantees.</span>}
+      </div>
       {/* Instant 6-Strategy Calculator */}
       <div className="grid gap-5 lg:grid-cols-3 mb-6">
         <Card className="space-y-4">
           <div className="flex items-center gap-2 font-display text-sm font-semibold text-white"><Radio className="h-4 w-4 text-cyan-400" /> Strategy Calculator</div>
           <div className="space-y-3 text-xs">
-            <label className="block"><div className="flex justify-between"><span>Uplink BW</span><span className="font-mono text-cyan-400">{bw} Mbps</span></div><input type="range" min={0.3} max={50} step={0.1} value={bw} onChange={(e) => setBw(parseFloat(e.target.value))} className="w-full accent-cyan-400" /></label>
-            <label className="block"><div className="flex justify-between"><span>RTT</span><span className="font-mono text-amber-400">{rtt} ms</span></div><input type="range" min={8} max={300} step={1} value={rtt} onChange={(e) => setRtt(parseFloat(e.target.value))} className="w-full accent-amber-400" /></label>
-            <label className="block"><div className="flex justify-between"><span>Loss</span><span className="font-mono text-red-400">{loss}%</span></div><input type="range" min={0} max={15} step={0.1} value={loss} onChange={(e) => setLoss(parseFloat(e.target.value))} className="w-full accent-red-400" /></label>
+            <label className="block"><div className="flex justify-between"><span>Uplink BW</span><span className="font-mono text-cyan-400">{bw} Mbps</span></div><input type="range" min={0.1} max={maxBw} step={0.1} value={bw} onChange={(e) => setBw(parseFloat(e.target.value))} className="w-full accent-cyan-400" /></label>
+            <label className="block"><div className="flex justify-between"><span>RTT</span><span className="font-mono text-amber-400">{rtt} ms</span></div><input type="range" min={1} max={maxRtt} step={1} value={rtt} onChange={(e) => setRtt(parseFloat(e.target.value))} className="w-full accent-amber-400" /></label>
+            <label className="block"><div className="flex justify-between"><span>Assumed packet loss</span><span className="font-mono text-red-400">{loss}%</span></div><input type="range" min={0} max={15} step={0.1} value={loss} onChange={(e) => setLoss(parseFloat(e.target.value))} className="w-full accent-red-400" /></label>
+            <label className="block"><div className="flex justify-between"><span>Jitter</span><span className="font-mono text-cyan-400">{jitter} ms</span></div><input type="range" min={0} max={1000} step={1} value={jitter} onChange={e => setJitter(Number(e.target.value))} className="w-full accent-cyan-400" /></label>
             <select value={severity} onChange={(e) => setSeverity(e.target.value as any)} className="w-full rounded border border-navy-700 bg-navy-900 px-2.5 py-1.5 text-xs">
               <option value="LOW">LOW</option><option value="MEDIUM">MEDIUM</option><option value="HIGH">HIGH</option><option value="CRITICAL">CRITICAL</option>
             </select>
@@ -212,7 +148,7 @@ export default function ProjectNetworkPage() {
         <Card className="lg:col-span-2">
           <h2 className="mb-3 font-display text-sm font-semibold text-white">6-Strategy Comparison (Analytical)</h2>
           {results.length === 0 ? (
-            <div className="py-16 text-center text-xs text-slate-400">Run a real probe or click <strong>Compare 6 Strategies</strong>.</div>
+            <div className="py-16 text-center text-xs text-slate-400">Click <strong>Compare 6 Strategies</strong>.</div>
           ) : (
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -233,7 +169,7 @@ export default function ProjectNetworkPage() {
 
       {/* 120-Slot Outage Blackout vs Crane Handover Trace */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant={scenario === "OUTAGE_BLACKOUT" ? "secondary" : "outline"} onClick={() => setScenario("OUTAGE_BLACKOUT")}>OUTAGE_BLACKOUT (S&F Proof)</Button>
           <Button size="sm" variant={scenario === "CRANE_HANDOVER_5G_4G" ? "primary" : "outline"} onClick={() => setScenario("CRANE_HANDOVER_5G_4G")}>CRANE_HANDOVER_5G_4G</Button>
         </div>
@@ -277,21 +213,6 @@ export default function ProjectNetworkPage() {
             <div className="h-56 w-full"><ResponsiveContainer width="100%" height="100%"><AreaChart data={mergedTrace}><XAxis dataKey="slot" stroke="#94a3b8" fontSize={10} /><YAxis domain={[0, 105]} stroke="#94a3b8" fontSize={10} /><Tooltip contentStyle={{ backgroundColor: "#0b1324", borderColor: "#192844", color: "#fff", fontSize: 11 }} /><Legend /><Area type="monotone" dataKey="deliv_fixed" name="FIXED" stroke="#EF4444" fill="#EF4444" fillOpacity={0.14} /><Area type="monotone" dataKey="deliv_lyap" name="LYAPUNOV v2" stroke="#06B6D4" fill="#06B6D4" fillOpacity={0.22} /></AreaChart></ResponsiveContainer></div>
           </Card>
         </div>
-      )}
-
-      {measurements.length > 0 && (
-        <Card className="mb-6">
-          <h2 className="mb-3 font-display text-sm font-semibold text-white">Persisted Measurements (MEASURED vs SIMULATED)</h2>
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4 text-xs">
-            {measurements.slice(0, 8).map((m) => (
-              <div key={m.id} className={`rounded-lg border p-3 space-y-1 ${m.mode === "MEASURED" ? "border-emerald-500/50 bg-emerald-500/5" : "border-navy-700 bg-navy-900/70"}`}>
-                <div className="flex justify-between gap-1"><span className="font-mono text-cyan-400 truncate">{m.profile}</span><Badge status={m.mode === "MEASURED" ? "COMPLETED" : "SIMULATED"}>{m.mode}</Badge></div>
-                <div>RTT: <strong className="font-mono">{m.rtt_ms} ms</strong> • Jitter: <strong className="font-mono">{m.jitter_ms} ms</strong></div>
-                <div>UL/DL: <strong className="font-mono">{m.uplink_mbps}/{m.downlink_mbps} Mbps</strong></div>
-              </div>
-            ))}
-          </div>
-        </Card>
       )}
 
       {/* AI-M6 v3 KKT Multi-Slice 5G Allocator & 20-Seed Wilcoxon Significance */}
@@ -418,7 +339,7 @@ export default function ProjectNetworkPage() {
         </Card>
       )}
 
-      {/* 3GPP TS 38.331 5G Mobility Handover & Rel-17 IoT Energy Lab (8/8 REV WIC KPIs) */}
+      {/* 3GPP TS 38.331 5G Mobility Handover & Rel-17 IoT Energy Lab */}
       <div className="grid gap-5 lg:grid-cols-3 mb-6">
         {walkHo && (
           <Card className="lg:col-span-2 space-y-4 border-cyan-500/30">
@@ -514,6 +435,6 @@ export default function ProjectNetworkPage() {
           </div>
         </Card>
       )}
-    </AppShell>
+    </>
   );
 }

@@ -37,10 +37,10 @@ from app.models.entities import (
     ConstructionTask,
     Device,
     Document,
-    NetworkMeasurement,
     Project,
     SafetyIncident,
 )
+from app.services.http_probe import network_history
 
 INJECTION_PATTERNS = re.compile(
     r"(ignore previous|system prompt|rm -rf|drop table|shutdown crane|override safety|execute command|shell|bypass rbac|reveal secret)",
@@ -156,15 +156,12 @@ def _build_live_project_chunks(db: Session, scope_ids: list[str]) -> list[dict[s
         })
 
         # 3. Latest Measured vs Simulated 5G Network Snapshot
-        latest_meas = db.execute(
-            select(NetworkMeasurement)
-            .where(NetworkMeasurement.project_id == proj.id)
-            .order_by(desc(NetworkMeasurement.measured_at))
-            .limit(4)
-        ).scalars().all()
+        latest_meas = network_history(db, proj.id, limit=4)
         if latest_meas:
             summary_lines = [
-                f"{m.profile} [{m.mode}]: RTT={m.rtt_ms}ms, UL={m.uplink_mbps}Mbps, loss={m.packet_loss_pct}%"
+                f"{m['profile']} [{m['mode']}, {m['source']}] RTT={m['rtt_ms']}ms, UL={m['uplink_mbps']}Mbps"
+                + (f", loss={m['packet_loss_pct']}%" if m["packet_loss_pct"] is not None
+                   else ", nhãn mạng chưa xác minh, không đo mất gói")
                 for m in latest_meas
             ]
             live_chunks.append({

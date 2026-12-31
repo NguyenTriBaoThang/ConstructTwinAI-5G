@@ -58,7 +58,7 @@ export default function ProjectDigitalTwinPage() {
   const [feed, setFeed] = useState<WsFeedItem[]>([]);
   const [injecting, setInjecting] = useState(false);
   const [injectMsg, setInjectMsg] = useState("");
-  const pendingSentRef = useRef<number | null>(null);
+  const pendingSentRef = useRef<{ trace: string; start: number } | null>(null);
 
   const { data: twin, isLoading, error } = useQuery({
     queryKey: ["twin", projectId],
@@ -102,8 +102,9 @@ export default function ProjectDigitalTwinPage() {
             const msg = JSON.parse(ev.data);
             if (msg.type === "CONNECTED") return;
             let syncMs: number | undefined;
-            if (pendingSentRef.current !== null) {
-              syncMs = Math.max(1, Math.round(performance.now() - pendingSentRef.current));
+            const pending = pendingSentRef.current;
+            if (pending && msg.type === "ASSET_STATE_UPDATED" && msg.trace_id === pending.trace) {
+              syncMs = Number((performance.now() - pending.start).toFixed(1));
               setLastSyncMs(syncMs);
               pendingSentRef.current = null;
             }
@@ -130,6 +131,7 @@ export default function ProjectDigitalTwinPage() {
 
     return () => {
       disposed = true;
+      pendingSentRef.current = null;
       if (retryTimer) clearTimeout(retryTimer);
       ws?.close();
     };
@@ -138,14 +140,16 @@ export default function ProjectDigitalTwinPage() {
   const triggerLiveSyncDemo = async (deviceCode: string, assetCode: string, spike: boolean) => {
     setInjecting(true);
     setInjectMsg("");
-    pendingSentRef.current = performance.now();
+    setLastSyncMs(null);
+    const trace = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    pendingSentRef.current = { trace, start: performance.now() };
     try {
       const res = await apiFetch<any>(`/projects/${projectId}/telemetry`, {
         method: "POST",
         body: JSON.stringify({
           device_code: deviceCode,
-          sequence_num: Math.floor(Date.now() / 1000) % 100000,
-          idempotency_key: `twin-hud:${deviceCode}:${Date.now()}`,
+          trace_id: trace,
+          idempotency_key: `twin-hud:${trace}`,
           temperature_c: spike ? 72.4 : 36.8,
           vibration_mms: spike ? 9.8 : 2.1,
           current_a: spike ? 32.5 : 18.2,
@@ -153,8 +157,13 @@ export default function ProjectDigitalTwinPage() {
           data_source: "SIMULATED",
         }),
       });
+      if (!res.applied) {
+        pendingSentRef.current = null;
+        setInjectMsg("The simulated observation was superseded. The asset state did not change.");
+        return;
+      }
       setSelectedCode(assetCode);
-      setInjectMsg(`${assetCode} fused → ${res.fused_status} via live WebSocket`);
+      setInjectMsg(`SIMULATED · ${assetCode} → ${res.fused_status}`);
       qc.invalidateQueries({ queryKey: ["twin", projectId] });
     } catch (e: any) {
       pendingSentRef.current = null;
@@ -185,6 +194,9 @@ export default function ProjectDigitalTwinPage() {
   }, [searchQ, twin]);
 
   const selectedAsset = (twin?.assets || []).find((a: any) => a.asset_code === selectedCode);
+  const demoExcavator = twin?.assets?.find((a: any) => a.asset_code === "CT-EXC-01");
+  const hasDemoDevice = demoExcavator && twin.devices?.some((d: any) =>
+    d.code === "DEV-EXC-01" && d.asset_id === demoExcavator.id && d.data_source === "SIMULATED");
   const phaseInfo = TIMELINE_PHASES.find((p) => p.month === timelineMonth) || TIMELINE_PHASES[5];
 
   return (
@@ -209,14 +221,15 @@ export default function ProjectDigitalTwinPage() {
               <p className="text-xs text-slate-400">{twin.project.name} • 4D Timeline, 3GPP 5G RF Coverage & Live WebSocket Asset Fusion</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {hasDemoDevice && <div className="flex flex-wrap items-center gap-2">
+              <Badge status="SIMULATED">SIMULATED</Badge>
               <Button size="sm" variant="danger" disabled={injecting} onClick={() => triggerLiveSyncDemo("DEV-EXC-01", "CT-EXC-01", true)}>
                 <Zap className="h-3.5 w-3.5" /> Trigger Excavator CRITICAL
               </Button>
               <Button size="sm" variant="outline" disabled={injecting} onClick={() => triggerLiveSyncDemo("DEV-EXC-01", "CT-EXC-01", false)}>
                 Reset Excavator Normal
               </Button>
-            </div>
+            </div>}
           </div>
 
           {injectMsg && (

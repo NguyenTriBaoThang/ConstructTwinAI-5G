@@ -286,11 +286,11 @@ export default function LandingPage() {
       <section className="border-y border-white/10 bg-navy-900/90 py-8">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-5 md:grid-cols-5 text-center">
           {[
-            ["8/8 KPIs", "REV WIC 2026 5G Matrix"],
+            ["HTTP RTT", "Idle + concurrent upload"],
             ["PPE ONNX", "Real YOLOv8n (CC-BY-4.0)"],
             ["p < 0.001", "20-Seed Wilcoxon (SIM)"],
             ["-77.9% mW", "Rel-17 eDRX/PSM (SIM)"],
-            ["0% Outage", "5G DC Walk-Test (3GPP)"],
+            ["0% Outage", "5G DC Walk-Test (SIM)"],
           ].map(([v, l]) => (
             <div key={l}>
               <div className="font-display text-2xl font-bold text-white">{v}</div>

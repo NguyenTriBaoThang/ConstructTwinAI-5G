@@ -21,6 +21,66 @@ from app.main import app
 from app.services.network_optimizer import simulate_link_trace
 
 
+def test_preflight_does_not_consume_probe_quota(monkeypatch):
+    from app.core.security import api_rate_limiter
+
+    origin = "http://localhost:3000"
+    headers = {"Origin": origin, "Access-Control-Request-Method": "POST",
+               "Access-Control-Request-Headers": "authorization,content-type"}
+    with TestClient(app) as client:
+        monkeypatch.setattr(api_rate_limiter, "allow", lambda ip: False)
+        path = "/api/v1/projects/test/network/probe-upload"
+        assert client.options(path, headers=headers).status_code == 200
+        rejected = client.post(path, headers={"Origin": origin})
+        assert rejected.status_code == 429
+        assert rejected.headers["access-control-allow-origin"] == origin
+        assert int(rejected.headers["retry-after"]) > 0
+
+
+def test_http_probe_campaign_and_permissions():
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        def login(email, password):
+            response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+            return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+        admin = login("admin@constructtwin.local", "ChangeMe!Admin2026")
+        observer = login("observer@constructtwin.local", "DemoPass!Obs2026")
+        external = login("tenantb@deltainfra.local", "DemoPass!TenB2026")
+        pid = next(p["id"] for p in client.get("/api/v1/projects", headers=admin).json() if p["code"] == "STT-PILOT-A")
+        base = f"/api/v1/projects/{pid}/network"
+        runs = f"{base}/probe-runs"
+        # Synthetic test fixtures only, on the disposable SQLite database.
+        samples = {"idle_ms": [10, 14, 12, 10, 18], "concurrent_ms": [22, 21, 90, 19, 20],
+                   "upload_ms": [100, 200, 100, 200, 200], "download_ms": 50, "block_bytes": 524288}
+        payload = {"campaign": "A-01", "profile": "5G", "samples": samples}
+        assert client.post(runs, json=payload, headers=observer).status_code == 403
+        assert client.post(f"{base}/probe-record", json={"rtt_ms": 1, "uplink_mbps": 2, "downlink_mbps": 1},
+                           headers=observer).status_code == 403
+        assert client.get(runs + "?campaign=A-01", headers=external).status_code == 403
+        for invalid in ({"upload_ms": [1]}, {"download_ms": 0}, {"block_bytes": 100}, {"rtt_ms": 1}):
+            assert client.post(runs, json={**payload, "samples": {**samples, **invalid}}, headers=admin).status_code == 422
+        assert client.post(f"{base}/probe-upload", content=b"x" * (1024 * 1024 + 1), headers=admin).status_code == 413
+        assert client.get(f"{base}/probe-ping?size_kb=1025", headers=admin).status_code == 422
+        assert "no-store" in client.get(f"{base}/probe-ping", headers=admin).headers["cache-control"]
+        result = client.post(runs, json=payload, headers=admin)
+        assert result.status_code == 201, result.text
+        row = result.json()
+        assert row["profile"] == "LOOPBACK" and row["packet_loss_pct"] is None
+        assert row["rtt_ms"] == 12.8 and row["jitter_ms"] == 4
+        assert row["uplink_mbps"] == 26.214 and row["downlink_mbps"] == 83.886
+        assert row["samples"] == samples and row["measured_at"].endswith("+00:00")
+        assert client.get(runs + "?campaign=A-02", headers=admin).json()["runs"] == []
+        history = client.get(runs + "?campaign=A-01", headers=observer).json()
+        assert not history["can_write"] and history["runs"] == [row]
+        for host, profile in (("192.168.5.10", "LAN"), ("[::1]", "LOOPBACK"), ("field.example.org", "5G")):
+            headers = {**admin, "host": host}
+            assert client.get(runs + "?campaign=A-01", headers=headers).json()["runs"] == []
+            assert client.post(runs, json=payload, headers=headers).json()["profile"] == profile
+        summary = next(m for m in client.get(base, headers=admin).json() if m["id"] == row["id"])
+        assert summary["twin_sync_delay_ms"] is None and summary["edge_inference_ms"] is None
+        assert "samples" not in summary
+
+
 def test_real_ifc_csv_cv_probe_and_blackout_recovery():
     with TestClient(app) as client:
         auth = client.post("/api/v1/auth/login", json={"email": "admin@constructtwin.local", "password": "ChangeMe!Admin2026"}).json()
@@ -85,6 +145,9 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
         )
         assert p_rec.status_code == 201 and p_rec.json()["mode"] == "MEASURED"
         assert p_rec.json()["lyapunov_decision"]["strategy"] == "LYAPUNOV_SEMANTIC"
+        assert p_rec.json()["decision_mode"] == "SIMULATED_POLICY_DECISION"
+        recorded = next(m for m in client.get(f"/api/v1/projects/{pid}/network", headers=h).json() if m["id"] == p_rec.json()["id"])
+        assert recorded["source"] == "CLIENT_SUMMARY" and recorded["twin_sync_delay_ms"] is None
 
         # 5. OUTAGE_BLACKOUT proves Store-and-Forward event recovery quantitatively
         outage = simulate_link_trace(120, 42, "OUTAGE_BLACKOUT")
@@ -151,13 +214,24 @@ def test_real_ifc_csv_cv_probe_and_blackout_recovery():
         with client.websocket_connect(f"/api/v1/ws/projects/{pid}?token={auth['access_token']}") as ws:
             conn_msg = ws.receive_json()
             assert conn_msg["type"] == "CONNECTED"
-            post_res = client.post(
+            # The import set the last crane sequence to 902. A stale observation must not be broadcast.
+            stale = client.post(
                 f"/api/v1/projects/{pid}/telemetry",
-                json={"device_code": "DEV-CRANE-01", "sequence_num": 777, "idempotency_key": f"ws-test-{uuid.uuid4().hex[:8]}", "temperature_c": 42.0, "vibration_mms": 2.3, "data_source": "SIMULATED"},
+                json={"device_code": "DEV-CRANE-01", "sequence_num": 777, "data_source": "SIMULATED"},
                 headers=h,
             )
-            assert post_res.status_code == 201
+            assert stale.status_code == 201 and not stale.json()["applied"]
+            trace_id = uuid.uuid4().hex
+            post_res = client.post(
+                f"/api/v1/projects/{pid}/telemetry",
+                json={"device_code": "DEV-CRANE-01", "sequence_num": 907, "trace_id": trace_id,
+                      "idempotency_key": f"ws-test-{trace_id}", "temperature_c": 42.0,
+                      "vibration_mms": 2.3, "data_source": "SIMULATED"},
+                headers=h,
+            )
+            assert post_res.status_code == 201 and post_res.json()["applied"]
             ws_ev = ws.receive_json()
+            assert ws_ev["trace_id"] == trace_id
             assert ws_ev["type"] == "ASSET_STATE_UPDATED"
             assert ws_ev["asset_code"] == "CT-CRANE-01"
 

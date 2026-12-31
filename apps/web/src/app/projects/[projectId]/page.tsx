@@ -62,7 +62,7 @@ export default function ProjectOverviewPage() {
             {[
               { href: "digital-twin", icon: Box, title: "3D Digital Twin", desc: "Interactive PBR site, 4D timeline, 3GPP RF map, 5G walk-test & live WS sync." },
               { href: "cameras", icon: HardHat, title: "Neural PPE Safety Studio", desc: "Real Construction-PPE YOLOv8n ONNX detection, webcam & 3-engine benchmark." },
-              { href: "network", icon: Radio, title: "5G Network & Mobility Lab", desc: "Real link probe, Lyapunov AoI, KKT slicing, 3GPP handover & Rel-17 energy." },
+              { href: "network", icon: Radio, title: "5G Network & Mobility Lab", desc: "Measure HTTP latency during uploads, compare 5G, 4G and Wi-Fi, export samples." },
               { href: "iot", icon: Cpu, title: "IoT Devices & AI-M7 Fusion", desc: "CSV import, Store-and-Forward offline recovery & idempotency stress lab." },
               { href: "progress", icon: CheckSquare, title: "Progress & ORB-RANSAC Diff", desc: "Planned vs actual WBS verification + Before/After visual change heatmap." },
               { href: "reports", icon: FileText, title: "Reports (PDF / CSV)", desc: "Export verifiable PDF & CSV reports generated straight from persisted data." },

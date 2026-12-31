@@ -64,6 +64,7 @@ class AssetCreate(BaseModel):
 class TelemetryIngestRequest(BaseModel):
     device_code: str
     asset_code: str | None = None
+    trace_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     sequence_num: int = 0
     idempotency_key: str | None = None
     temperature_c: float | None = None

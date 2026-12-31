@@ -25,10 +25,11 @@ export default function ProjectAnalyticsPage() {
     queryFn: () => apiFetch<any>(`/projects/${projectId}/network/energy-budget?sensor_interval_s=5&delta_suppression_pct=72`),
   });
 
-  // Deduplicate & aggregate network measurements cleanly by (profile, mode)
+  // Keep legacy client summaries out of browser measurement aggregates.
   const aggregatedNet = useMemo(() => {
     const groups = new Map<string, { profile: string; mode: string; rttSum: number; ulSum: number; n: number }>();
     for (const row of net) {
+      if (row.source === "CLIENT_SUMMARY") continue;
       const k = `${row.profile}::${row.mode}`;
       const cur = groups.get(k) || { profile: row.profile, mode: row.mode, rttSum: 0, ulSum: 0, n: 0 };
       cur.rttSum += Number(row.rtt_ms || 0);
@@ -37,7 +38,7 @@ export default function ProjectAnalyticsPage() {
       groups.set(k, cur);
     }
     return Array.from(groups.values()).map((g) => ({
-      label: `${g.profile} (${g.mode === "MEASURED" ? "REAL" : "SIM"})`,
+      label: `${g.profile} (${g.mode === "MEASURED" ? "HTTP" : "SIM"})`,
       mode: g.mode,
       mean_rtt_ms: Number((g.rttSum / g.n).toFixed(1)),
       mean_ul_mbps: Number((g.ulSum / g.n).toFixed(1)),
@@ -45,20 +46,20 @@ export default function ProjectAnalyticsPage() {
     }));
   }, [net]);
 
-  const measuredCount = net.filter((n) => n.mode === "MEASURED").length;
+  const measuredCount = net.filter((n) => n.source === "BROWSER_HTTP_V1").length;
 
   return (
     <AppShell projectId={projectId}>
       <PageHeader
         title="Executive Site & 5G MEC Analytics"
         subtitle="Unified WBS progress, safety review queue, aggregated MEASURED vs SIMULATED link telemetry, and 5G MEC split-inference Pareto frontier."
-        badge={<Badge status={measuredCount > 0 ? "COMPLETED" : "SIMULATED"}>{measuredCount > 0 ? `MEASURED (${measuredCount}) + SIMULATED` : "SIMULATED DATA"}</Badge>}
+        badge={<Badge status={measuredCount > 0 ? "COMPLETED" : "SIMULATED"}>{measuredCount} HTTP · {net.filter(n => n.mode === "SIMULATED").length} SIMULATED</Badge>}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
         <StatCard label="Verified WBS Progress" value={`${prog?.summary?.actual_weighted_pct ?? 0}%`} sub={`Planned: ${prog?.summary?.planned_weighted_pct ?? 0}%`} accent="emerald" />
         <StatCard label="Safety Incidents" value={safety.length} sub={`${safety.filter((s) => s.status === "PENDING_REVIEW").length} pending review`} accent="amber" />
-        <StatCard label="Aggregated Link Profiles" value={aggregatedNet.length} sub={`${measuredCount} real MEASURED probes`} accent="cyan" />
+        <StatCard label="Aggregated Link Profiles" value={aggregatedNet.length} sub={`${measuredCount} HTTP runs · self-reported access type`} accent="cyan" />
         <StatCard label="Rel-17 IoT Power Saving" value={energy ? `-${energy.power_saving_vs_fixed_pct}%` : "—"} sub="AI-M6 mMTC delta + PSM (SIM)" accent="emerald" />
       </div>
 

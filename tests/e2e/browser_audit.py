@@ -7,6 +7,7 @@ page exceptions, React hydration errors, failed network calls, or layout bugs.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -45,9 +46,11 @@ def main() -> int:
         browser = p.chromium.launch(
             executable_path=exe,
             headless=True,
-            args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+            args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+                  "--ignore-gpu-blocklist", "--disable-features=BackForwardCache"],
         )
-        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        motion = "reduce" if os.getenv("CTAI_REDUCED_MOTION") == "1" else "no-preference"
+        context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion=motion)
         page = context.new_page()
 
         def on_console(msg):
@@ -107,8 +110,9 @@ def main() -> int:
         page.wait_for_selector("text=Saigon Tech Tower", timeout=15000)
         ok(page.locator("text=Saigon Tech Tower").count() > 0, "Dashboard loads seeded project STT-PILOT-A")
 
-        # Grab actual projectId from "3D Twin" link
-        twin_href = page.locator("a", has_text="3D Twin").first.get_attribute("href") or ""
+        # Only the pilot owns DEV-EXC-01. Admin dashboards may list another tenant first.
+        pilot = page.locator("h3", has_text="Saigon Tech Tower").locator("../..")
+        twin_href = pilot.get_by_role("link", name="3D Twin").get_attribute("href") or ""
         ok("/projects/" in twin_href, "Found project twin link", twin_href)
         pid = twin_href.split("/projects/")[1].split("/")[0]
 
@@ -127,15 +131,23 @@ def main() -> int:
         # 5. 5G Network Lab (Real Link Probe + KKT + 20-Seed Wilcoxon + 3GPP Vietnam RF)
         print("\n=== 5. 5G NETWORK LAB (REAL PROBE + KKT + WILCOXON + 3GPP RF) ===", flush=True)
         page.goto(f"{WEB}/projects/{pid}/network", wait_until="networkidle", timeout=30000)
-        page.wait_for_selector("text=3GPP TR 38.901 Vietnam 5G Spectrum", timeout=15000)
+        with page.expect_response(lambda r: r.url.endswith("/network/probe-runs") and r.request.method == "POST") as saved:
+            page.get_by_test_id("probe-start").click()
+        ok(saved.value.status == 201 and saved.value.json()["profile"] == "LOOPBACK", "Loopback HTTP timings persisted")
+        page.get_by_test_id("probe-chart").wait_for()
+        with page.expect_download() as download:
+            page.get_by_test_id("probe-export").click()
+        report = json.loads(download.value.path().read_text(encoding="utf-8"))
+        ok(report["runs"][0]["id"] == saved.value.json()["id"] and len(report["runs"][0]["samples"]["upload_ms"]) == 5,
+           "Export contains latest raw upload timings")
+        page.get_by_test_id("simulation-tab").click()
+        for section in ("3GPP TR 38.901 Vietnam 5G Spectrum", "3GPP TS 38.331 5G Mobility Walk-Test", "3GPP Rel-17 IoT Energy Budget"):
+            page.get_by_text(section).first.wait_for(timeout=30000)
         ok(page.locator("text=3GPP TR 38.901 Vietnam 5G Spectrum").count() > 0, "3GPP TR 38.901 Vietnam 5G RF Workbench rendered")
         ok(page.locator("text=3GPP TS 38.331 5G Mobility Walk-Test").count() > 0, "3GPP TS 38.331 5G Mobility Handover Lab rendered")
         ok(page.locator("text=3GPP Rel-17 IoT Energy Budget").count() > 0, "3GPP Rel-17 IoT Energy Calculator rendered")
-        page.locator("button", has_text="Run Real Link Probe").click()
-        page.wait_for_selector("text=Real RTT:", timeout=15000)
-        ok(page.locator("text=Real RTT:").count() > 0, "Real Browser-to-Server Link Probe succeeded")
         page.locator("button", has_text="Solve KKT").click()
-        page.wait_for_timeout(800)
+        page.get_by_text("CAM-CRANE-01").first.wait_for(timeout=30000)
         ok(page.locator("text=CAM-CRANE-01").count() > 0, "KKT 5G Slice Allocator rendered")
         page.locator("button", has_text="Run 20-Seed Test").click()
         page.wait_for_selector("text=p < 0.001", timeout=20000)
@@ -158,7 +170,7 @@ def main() -> int:
         ok(page.locator("text=5G MEC vs Edge vs Cloud").count() > 0, "5G MEC Pareto & aggregated RTT analytics rendered")
 
         page.goto(f"{WEB}/research", wait_until="networkidle", timeout=30000)
-        ok(page.locator("text=Official 8/8 5G Technical KPI Scorecard").count() > 0, "REV WIC 2026 8/8 5G KPI Scorecard rendered on /research")
+        ok(page.locator("text=Eight engineering evaluation areas").count() > 0, "Project research matrix rendered on /research")
 
         page.goto(f"{WEB}/projects/{pid}", wait_until="networkidle", timeout=30000)
         page.wait_for_selector("text=Geospatial 3D GIS Twin", timeout=15000)

@@ -1,0 +1,187 @@
+{
+  "protocol": "BROWSER_HTTP_V1",
+  "project_id": "de3eb13c-5e59-4d44-925c-e903fefe5bb2",
+  "exported_at": "2026-12-31T03:28:44.880Z",
+  "scope": "LOOPBACK",
+  "endpoint": "localhost:8000",
+  "campaign": "LOCAL-687717",
+  "truncated": false,
+  "caveat": "Client timings. Access technology self-reported. Complete runs only. No packet loss or radio SLA measured.",
+  "workload": {
+    "cameras": 4,
+    "mbps_per_camera": 2,
+    "deadline_ms": 150
+  },
+  "method": "Nearest-rank percentiles. Matched = upload Mbps >= cameras * mbps_per_camera AND simultaneous HTTP echo <= deadline_ms.",
+  "summary": [
+    {
+      "profile": "LOOPBACK",
+      "runs": 4,
+      "rounds": 20,
+      "matched": 20,
+      "idle_p95_ms": 65.89999997615814,
+      "concurrent_p95_ms": 88.20000004768372,
+      "uplink_p10_mbps": 38.515188254529605,
+      "late": 0,
+      "slow": 0
+    }
+  ],
+  "runs": [
+    {
+      "id": "bf5f11ab-b53e-465c-bc1b-ac2d693b7e6b",
+      "measured_at": "2026-12-31T03:28:44.099282+00:00",
+      "profile": "LOOPBACK",
+      "campaign": "LOCAL-687717",
+      "endpoint": "localhost:8000",
+      "mode": "MEASURED",
+      "source": "BROWSER_HTTP_V1",
+      "samples": {
+        "block_bytes": 524288,
+        "idle_ms": [
+          65.89999997615814,
+          36.199999928474426,
+          25.800000071525574,
+          24.100000023841858,
+          32.89999997615814
+        ],
+        "concurrent_ms": [
+          75.40000009536743,
+          52.299999952316284,
+          88.20000004768372,
+          46.89999997615814,
+          62.699999928474426
+        ],
+        "upload_ms": [
+          81.29999995231628,
+          53.699999928474426,
+          63.200000047683716,
+          63.300000071525574,
+          76.69999992847443
+        ],
+        "download_ms": 25.5
+      },
+      "rtt_ms": 36.98,
+      "jitter_ms": 12.65,
+      "uplink_mbps": 62.009,
+      "downlink_mbps": 164.483,
+      "packet_loss_pct": null
+    },
+    {
+      "id": "627930e0-99f2-475a-990d-93238aacffba",
+      "measured_at": "2026-12-31T03:28:42.523595+00:00",
+      "profile": "LOOPBACK",
+      "campaign": "LOCAL-687717",
+      "endpoint": "localhost:8000",
+      "mode": "MEASURED",
+      "source": "BROWSER_HTTP_V1",
+      "samples": {
+        "block_bytes": 524288,
+        "idle_ms": [
+          19.200000047683716,
+          18.799999952316284,
+          17.399999976158142,
+          18.100000023841858,
+          16.600000023841858
+        ],
+        "concurrent_ms": [
+          50.799999952316284,
+          42.10000002384186,
+          78.30000007152557,
+          110.60000002384186,
+          51.199999928474426
+        ],
+        "upload_ms": [
+          61.5,
+          65.79999995231628,
+          108.89999997615814,
+          120.39999997615814,
+          60.5
+        ],
+        "download_ms": 24.100000023841858
+      },
+      "rtt_ms": 18.02,
+      "jitter_ms": 1,
+      "uplink_mbps": 50.279,
+      "downlink_mbps": 174.038,
+      "packet_loss_pct": null
+    },
+    {
+      "id": "72f328e8-8028-480b-a8ec-cb2e997d5199",
+      "measured_at": "2026-12-31T03:28:41.165483+00:00",
+      "profile": "LOOPBACK",
+      "campaign": "LOCAL-687717",
+      "endpoint": "localhost:8000",
+      "mode": "MEASURED",
+      "source": "BROWSER_HTTP_V1",
+      "samples": {
+        "block_bytes": 524288,
+        "idle_ms": [
+          15.700000047683716,
+          15.100000023841858,
+          16.300000071525574,
+          24.5,
+          24.800000071525574
+        ],
+        "concurrent_ms": [
+          46.39999997615814,
+          38,
+          44.39999997615814,
+          50.10000002384186,
+          62.299999952316284
+        ],
+        "upload_ms": [
+          60.5,
+          52.700000047683716,
+          66.19999992847443,
+          68.39999997615814,
+          83.70000004768372
+        ],
+        "download_ms": 29.700000047683716
+      },
+      "rtt_ms": 19.28,
+      "jitter_ms": 2.575,
+      "uplink_mbps": 63.263,
+      "downlink_mbps": 141.222,
+      "packet_loss_pct": null
+    },
+    {
+      "id": "7f069a50-7cdb-47b3-893c-679a7c24c75d",
+      "measured_at": "2026-12-31T03:28:39.841565+00:00",
+      "profile": "LOOPBACK",
+      "campaign": "LOCAL-687717",
+      "endpoint": "localhost:8000",
+      "mode": "MEASURED",
+      "source": "BROWSER_HTTP_V1",
+      "samples": {
+        "block_bytes": 524288,
+        "idle_ms": [
+          96.39999997615814,
+          34.199999928474426,
+          16.600000023841858,
+          22.299999952316284,
+          23
+        ],
+        "concurrent_ms": [
+          44.40000009536743,
+          43.200000047683716,
+          41,
+          59.200000047683716,
+          51.699999928474426
+        ],
+        "upload_ms": [
+          56.5,
+          66.39999997615814,
+          59.39999997615814,
+          65.10000002384186,
+          60.299999952316284
+        ],
+        "download_ms": 19.300000071525574
+      },
+      "rtt_ms": 38.5,
+      "jitter_ms": 21.55,
+      "uplink_mbps": 68.156,
+      "downlink_mbps": 217.321,
+      "packet_loss_pct": null
+    }
+  ]
+}

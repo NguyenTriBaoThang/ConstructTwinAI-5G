@@ -2,6 +2,7 @@
 
 import React, { Component, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useAppStore } from "@/store/useAppStore";
 import { ContactShadows, Environment, Grid, Lightformer, Line, OrbitControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { STATUS_COLORS } from "@/lib/utils";
@@ -196,6 +197,7 @@ function BillboardLabel({ text, color, position }: { text: string; color: string
  */
 function RfHeatmapOverlay({ cells, elevation = 1.8 }: { cells: RfHeatmapCell[]; elevation?: number }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const invalidate = useThree(s => s.invalidate);
   const yPlane = Math.max(0.32, elevation * 0.45);
 
   useEffect(() => {
@@ -221,7 +223,8 @@ function RfHeatmapOverlay({ cells, elevation = 1.8 }: { cells: RfHeatmapCell[]; 
     });
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-  }, [cells, yPlane]);
+    invalidate();
+  }, [cells, yPlane, invalidate]);
 
   if (!cells.length) return null;
   return (
@@ -333,6 +336,12 @@ function GlbModelGroup({
   const { scene } = useGLTF(url);
   const groupRef = useRef<THREE.Group>(null);
   const cloned = useMemo(() => scene.clone(true), [scene]);
+  const invalidate = useThree(s => s.invalidate);
+  const floors = useMemo(() => cloned.children.flatMap(node => {
+    const match = /^CT-FL([1-6])$/.exec(node.name);
+    const level = match ? Number(match[1]) - 1 : node.name === "CT-MEP-ROOF" ? 6 : 0;
+    return level ? [{ node, level, base: node.position.y }] : [];
+  }), [cloned]);
   const origMaterials = useRef<Map<string, { emissive: THREE.Color; emissiveIntensity: number; color: THREE.Color; opacity: number; transparent: boolean }>>(new Map());
 
   useEffect(() => {
@@ -411,27 +420,19 @@ function GlbModelGroup({
       mat.clipShadows = Boolean(clipPlane);
       mat.needsUpdate = true;
     });
-  }, [cloned, url, assetMap, selectedCode, isolatedFloor, timelineMonth, heatmap, clipPlane]);
+    invalidate();
+  }, [cloned, url, assetMap, selectedCode, isolatedFloor, timelineMonth, heatmap, clipPlane, invalidate]);
+
+  useEffect(() => { invalidate(); }, [exploded, invalidate]);
 
   useFrame((state, delta) => {
     if (animateCrane && groupRef.current && !reducedMotion) {
       groupRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.16) * 0.28 + 0.42;
     }
-    if (url.includes("construction_site_tower")) {
-      cloned.traverse((obj) => {
-        if (obj.parent === cloned || (obj.name && /^CT-FL[1-6]$/.test(obj.name)) || obj.name === "CT-MEP-ROOF") {
-          let targetY = 0;
-          if (obj.name.startsWith("CT-FL")) {
-            const lv = parseInt(obj.name.replace("CT-FL", ""), 10);
-            if (!Number.isNaN(lv)) targetY = (lv - 1) * exploded * 3.8;
-          } else if (obj.name === "CT-MEP-ROOF") {
-            targetY = 6 * exploded * 3.8;
-          }
-          if (Math.abs(obj.position.y - targetY) > 0.005) {
-            obj.position.y = THREE.MathUtils.lerp(obj.position.y, targetY, Math.min(1, delta * 6));
-          }
-        }
-      });
+    for (const { node, base, level } of floors) {
+      const target = base + level * exploded * 3.8;
+      node.position.y = reducedMotion || Math.abs(node.position.y - target) < 0.005
+        ? target : THREE.MathUtils.lerp(node.position.y, target, Math.min(1, delta * 6));
     }
   });
 
@@ -555,8 +556,8 @@ function HeroCameraRig({ active, reducedMotion, scrollProgress = 0 }: { active: 
   return null;
 }
 
-function PresetCameraController({ presetId, presetTrigger }: { presetId?: string | null; presetTrigger?: number }) {
-  const { camera, controls } = useThree() as any;
+function PresetCameraController({ presetId, presetTrigger, reducedMotion }: { presetId?: string | null; presetTrigger?: number; reducedMotion: boolean }) {
+  const { camera, controls, invalidate } = useThree() as any;
   const activeGoal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
 
   useEffect(() => {
@@ -567,11 +568,12 @@ function PresetCameraController({ presetId, presetTrigger }: { presetId?: string
       pos: new THREE.Vector3(...found.pos),
       target: new THREE.Vector3(...found.target),
     };
-  }, [presetId, presetTrigger]);
+    invalidate();
+  }, [presetId, presetTrigger, controls, invalidate]);
 
   useFrame((_state, delta) => {
     if (!activeGoal.current) return;
-    const alpha = Math.min(1, delta * 4.5);
+    const alpha = reducedMotion ? 1 : Math.min(1, delta * 4.5);
     camera.position.lerp(activeGoal.current.pos, alpha);
     if (controls?.target) {
       controls.target.lerp(activeGoal.current.target, alpha);
@@ -631,13 +633,15 @@ export function ConstructionTwinScene({
   measureMode = false,
   onMeasureResult,
   extraGlbUrl = null,
-  reducedMotion = false,
+  reducedMotion: motionOverride,
   scrollProgress = 0,
   cameraPreset = null,
   presetTrigger = 0,
   sectionCutY = null,
   className = "h-full w-full",
 }: TwinSceneProps) {
+  const prefersReducedMotion = useAppStore(s => s.reducedMotion);
+  const reducedMotion = motionOverride ?? prefersReducedMotion;
   const [measurePts, setMeasurePts] = useState<THREE.Vector3[]>([]);
   const clipPlane = useMemo(
     () => (typeof sectionCutY === "number" ? new THREE.Plane(new THREE.Vector3(0, -1, 0), sectionCutY) : null),
@@ -678,10 +682,11 @@ export function ConstructionTwinScene({
     <CanvasErrorBoundary>
       <div className={className}>
         <Canvas
-          shadows
-          dpr={[1, 2]}
+          frameloop={reducedMotion ? "demand" : "always"}
+          shadows={!reducedMotion}
+          dpr={reducedMotion ? 1 : [1, 2]}
           camera={{ position: mode === "hero" ? [56, 28, 54] : [48, 28, 48], fov: 42, near: 0.5, far: 400 }}
-          gl={{ antialias: true, localClippingEnabled: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+          gl={{ antialias: !reducedMotion, localClippingEnabled: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
         >
           <color attach="background" args={[skyBg]} />
           <fog attach="fog" args={[skyBg, 95, 225]} />
@@ -702,7 +707,7 @@ export function ConstructionTwinScene({
           <directionalLight position={[-42, 24, -36]} intensity={0.7} color="#06b6d4" />
 
           {/* 100% Offline Procedural HDRI Lightformers — zero CDN suspense blocking local GLBs! */}
-          <Environment resolution={256} frames={1}>
+          <Environment resolution={reducedMotion ? 64 : 256} frames={1}>
             <Lightformer form="ring" intensity={timeOfDay === "night" ? 0.8 : 2.2} color={timeOfDay === "day" ? "#e0f2fe" : "#38bdf8"} scale={30} position={[0, 28, 0]} rotation={[Math.PI / 2, 0, 0]} />
             <Lightformer form="rect" intensity={timeOfDay === "night" ? 0.5 : 2.4} color={sunColor} scale={[40, 18, 1]} position={[35, 22, 30]} target={[0, 8, 0]} />
             <Lightformer form="rect" intensity={1.3} color="#06b6d4" scale={[36, 14, 1]} position={[-35, 14, -26]} target={[0, 8, 0]} />
@@ -711,7 +716,7 @@ export function ConstructionTwinScene({
 
           <Suspense fallback={null}>
             <GlbModelGroup url="/models/site_environment.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
-            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} isolatedFloor={isolatedFloor} timelineMonth={timelineMonth} heatmap={heatmap} clipPlane={clipPlane} onPointClick={handlePointClick} />
+            <GlbModelGroup url="/models/construction_site_tower.glb" assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} exploded={exploded} reducedMotion={reducedMotion} isolatedFloor={isolatedFloor} timelineMonth={timelineMonth} heatmap={heatmap} clipPlane={clipPlane} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/tower_crane_tc6015.glb" position={[-16.5, 0, -11.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} animateCrane reducedMotion={reducedMotion} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/excavator_pc200.glb" position={[35.5, 0, 7.5]} rotationY={-1.15} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
             <GlbModelGroup url="/models/dump_truck_hd.glb" position={[13.0, 0, 21.5]} assetMap={assetMap} selectedCode={selectedAssetCode} onSelect={onSelectAsset} onPointClick={handlePointClick} />
@@ -720,7 +725,7 @@ export function ConstructionTwinScene({
             <GlbModelGroup url="/models/worker_ppe.glb" position={[18.8, 0.12, 18.2]} rotationY={3.0} assetMap={assetMap} onSelect={onSelectAsset} />
 
             {extraGlbUrl && <GlbModelGroup url={extraGlbUrl} position={[0, 0, 0]} assetMap={assetMap} />}
-            <ContactShadows position={[0, 0.02, 0]} opacity={0.44} scale={110} blur={1.8} far={45} />
+            {!reducedMotion && <ContactShadows position={[0, 0.02, 0]} opacity={0.44} scale={110} blur={1.8} far={45} />}
           </Suspense>
 
           <Grid position={[0, -0.02, 0]} args={[180, 180]} cellSize={4} cellThickness={0.5} cellColor="#13233d" sectionSize={20} sectionThickness={1} sectionColor="#0e7490" fadeDistance={140} infiniteGrid />
@@ -750,8 +755,8 @@ export function ConstructionTwinScene({
             <HeroCameraRig active reducedMotion={reducedMotion} scrollProgress={scrollProgress} />
           ) : (
             <>
-              <OrbitControls makeDefault enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.04} minDistance={8} maxDistance={145} />
-              <PresetCameraController presetId={cameraPreset} presetTrigger={presetTrigger} />
+              <OrbitControls makeDefault enableDamping={!reducedMotion} dampingFactor={0.07} maxPolarAngle={Math.PI / 2.04} minDistance={8} maxDistance={145} />
+              <PresetCameraController presetId={cameraPreset} presetTrigger={presetTrigger} reducedMotion={reducedMotion} />
             </>
           )}
         </Canvas>

@@ -594,6 +594,23 @@ class NetworkMeasurement(Base):
     measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
+class HttpProbeRun(Base):
+    """Raw browser timings. HTTP probes have no transport packet-loss measurement."""
+    __tablename__ = "http_probe_runs"
+    __table_args__ = (
+        Index("ix_probe_project_time", "project_id", "measured_at"),
+        Index("ix_probe_campaign", "project_id", "campaign", "measured_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    campaign: Mapped[str] = mapped_column(String(32))
+    endpoint: Mapped[str] = mapped_column(String(300))
+    profile: Mapped[str] = mapped_column(String(16))
+    samples: Mapped[dict[str, Any]] = mapped_column(JSON)
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class TransmissionPolicy(Base):
     __tablename__ = "transmission_policies"
 

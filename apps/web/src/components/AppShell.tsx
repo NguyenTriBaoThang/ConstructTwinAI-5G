@@ -272,7 +272,7 @@ export function AppShell({ children, projectId }: { children: React.ReactNode; p
               <button onClick={() => setCmdOpen(false)} className="text-xs text-slate-400 hover:text-white">ESC</button>
             </div>
             <div className="max-h-72 overflow-y-auto p-2 space-y-1">
-              {[...projNav, ...mainNav, ...researchNav, ...adminNav, { href: "/demo", label: "Public 3D Twin Demo", icon: Box }, { href: "/research", label: "REV WIC 2026 8/8 KPI Scorecard", icon: FlaskConical }]
+              {[...projNav, ...mainNav, ...researchNav, ...adminNav, { href: "/demo", label: "Public 3D Twin Demo", icon: Box }, { href: "/research", label: "REV WIC 2026 · Research", icon: FlaskConical }]
                 .filter((item) => !cmdQ.trim() || item.label.toLowerCase().includes(cmdQ.toLowerCase()) || item.href.toLowerCase().includes(cmdQ.toLowerCase()))
                 .slice(0, 12)
                 .map((item) => {

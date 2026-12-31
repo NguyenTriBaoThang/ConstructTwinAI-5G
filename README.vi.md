@@ -33,6 +33,12 @@ Truy cập:
 - Live Demo 3D công khai: `http://localhost:3000/demo`
 - Tài liệu API Swagger: `http://localhost:8000/api/v1/docs`
 
+## Đo mạng công trường
+
+Đăng nhập bằng tài khoản quản lý dự án, mở **Dự án → Tối ưu mạng 5G → Đo thực tế**. Chọn mã đợt đo, nhấn **Bắt đầu đo**, điều chỉnh tải camera và xuất JSON. Một lần đo truyền khoảng 3 MiB. Thẻ **Mô phỏng 5G** chứa các mô hình so sánh chiến lược.
+
+Khi chạy trên cùng máy, kết quả mang nhãn `LOOPBACK`. Để đối chiếu 5G, 4G và Wi-Fi, dùng cùng máy chủ ngoài mạng thử nghiệm và làm theo [quy trình đo, đọc kết quả và kiểm tra giới hạn](docs/competition/HTTP_FIELD_TEST.vi.md).
+
 ## Triển khai Docker Compose đầy đủ
 
 ```bash

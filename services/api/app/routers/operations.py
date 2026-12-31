@@ -4,16 +4,18 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.database import get_db
-from app.core.rbac import require_project_permission
+from app.core.rbac import get_user_permissions_for_role_names, require_project_permission
 from app.core.security import hash_token
 from app.core.websocket import ws_manager
 from app.models.entities import (
@@ -23,6 +25,7 @@ from app.models.entities import (
     Camera,
     ConstructionTask,
     Device,
+    HttpProbeRun,
     MaintenanceOrder,
     NetworkMeasurement,
     ProgressRecord,
@@ -46,6 +49,9 @@ from app.services.anomaly import score_equipment_telemetry
 from app.services.cv_detector import benchmark_cv_backends, get_cv_runtime_status, run_real_frame_detection
 from app.services.fusion import fuse_asset_observation
 from app.services.handover_5g import compute_iot_energy_budget, simulate_5g_walk_handover
+from app.services.http_probe import (
+    CAMPAIGN_PATTERN, HISTORY_LIMIT, ProbeSubmission, endpoint_scope, network_history, probe_result,
+)
 from app.services.mec_offloading import compute_mec_pareto_frontier
 from app.services.network_optimizer import (
     NetworkState,
@@ -393,12 +399,13 @@ def ingest_telemetry(payload: TelemetryIngestRequest, ctx=Depends(require_projec
             ws_event_payload = {
                 "type": "ASSET_STATE_UPDATED",
                 "asset_code": asset.asset_code,
-                "status": st.status,
+                "trace_id": payload.trace_id,
+                "status": st.status if st else asset.status,
                 "source": payload.data_source,
                 "timestamp": now.isoformat(),
             }
     db.commit()
-    if ws_event_payload is not None:
+    if applied and ws_event_payload is not None:
         ws_manager.broadcast_sync(proj.id, ws_event_payload)
     return {"id": rec.id, "device_code": dev.device_code, "fused_status": fused_status, "applied": applied}
 
@@ -615,18 +622,7 @@ def act_on_alert(alert_id: str, payload: AlertActionRequest, ctx=Depends(require
 @router.get("/network")
 def get_network_metrics(ctx=Depends(require_project_permission("network:read")), db: Session = Depends(get_db)):
     _u, proj, _r = ctx
-    rows = db.execute(select(NetworkMeasurement).where(NetworkMeasurement.project_id == proj.id).order_by(desc(NetworkMeasurement.measured_at)).limit(40)).scalars().all()
-    return [
-        {
-            "id": r.id, "profile": r.profile, "mode": r.mode, "rtt_ms": r.rtt_ms,
-            "uplink_mbps": r.uplink_mbps, "downlink_mbps": r.downlink_mbps,
-            "packet_loss_pct": r.packet_loss_pct, "jitter_ms": r.jitter_ms,
-            "twin_sync_delay_ms": r.twin_sync_delay_ms, "edge_inference_ms": r.edge_inference_ms,
-            "stream_bitrate_kbps": r.stream_bitrate_kbps, "stream_fps": r.stream_fps,
-            "measured_at": r.measured_at.isoformat(),
-        }
-        for r in rows
-    ]
+    return network_history(db, proj.id)
 
 
 @router.post("/network/optimize")
@@ -674,32 +670,87 @@ def get_network_ablation(ctx=Depends(require_project_permission("network:read"))
 
 
 class RealProbeRecord(BaseModel):
-    profile: str = Field(default="REAL_BROWSER_LINK", max_length=32)
+    profile: str = Field(default="REAL_BROWSER_LINK", pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}$")
     rtt_ms: float = Field(..., ge=0.05, le=10000.0)
     uplink_mbps: float = Field(..., ge=0.01, le=5000.0)
-    downlink_mbps: float = Field(default=0.0, ge=0.0, le=5000.0)
+    downlink_mbps: float = Field(..., gt=0.0, le=5000.0)
     packet_loss_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     jitter_ms: float = Field(default=0.0, ge=0.0, le=5000.0)
 
 
+PROBE_HEADERS = {"Cache-Control": "no-store, no-transform"}
+MAX_PROBE_BYTES = 1024 * 1024
+
+
 @router.get("/network/probe-ping")
-def probe_ping(size_kb: int = 0, ctx=Depends(require_project_permission("network:read"))):
+def probe_ping(size_kb: int = Query(0, ge=0, le=1024), ctx=Depends(require_project_permission("network:read"))):
     if size_kb > 0:
-        n = min(size_kb, 1024) * 1024
-        return Response(content=b"0" * n, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
-    return {"ts": datetime.now(timezone.utc).isoformat()}
+        return Response(content=os.urandom(size_kb * 1024), media_type="application/octet-stream", headers=PROBE_HEADERS)
+    return JSONResponse({"ts": datetime.now(timezone.utc).isoformat()}, headers=PROBE_HEADERS)
 
 
 @router.post("/network/probe-upload")
 async def probe_upload(request: Request, ctx=Depends(require_project_permission("network:read"))):
-    data = await request.body()
-    return {"received_bytes": len(data), "ts": datetime.now(timezone.utc).isoformat()}
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_PROBE_BYTES:
+            raise HTTPException(413, "Maximum upload is 1 MiB.")
+    if not size:
+        raise HTTPException(400, "Missing probe payload.")
+    return JSONResponse({"received_bytes": size, "ts": datetime.now(timezone.utc).isoformat()}, headers=PROBE_HEADERS)
+
+
+def _probe_target(request: Request) -> tuple[str, str]:
+    host = request.url.hostname or ""
+    if not host or len(host) > 253:
+        raise HTTPException(400, "Invalid probe host.")
+    endpoint = f"[{host}]" if ":" in host else host
+    if request.url.port:
+        endpoint += f":{request.url.port}"
+    return endpoint, endpoint_scope(host)
+
+
+@router.get("/network/probe-runs")
+def list_probe_runs(request: Request, campaign: str = Query(..., pattern=CAMPAIGN_PATTERN),
+                    ctx=Depends(require_project_permission("network:read")), db: Session = Depends(get_db)):
+    _, project, roles = ctx
+    endpoint, scope = _probe_target(request)
+    runs = db.scalars(
+        select(HttpProbeRun).where(HttpProbeRun.project_id == project.id,
+                                  HttpProbeRun.endpoint == endpoint, HttpProbeRun.campaign == campaign)
+        .order_by(HttpProbeRun.measured_at.desc()).limit(HISTORY_LIMIT + 1)
+    ).all()
+    return {
+        "endpoint": endpoint, "scope": scope, "campaign": campaign,
+        "can_write": "network:write" in get_user_permissions_for_role_names(roles),
+        "truncated": len(runs) > HISTORY_LIMIT,
+        "runs": [probe_result(row) for row in runs[:HISTORY_LIMIT]],
+    }
+
+
+@router.post("/network/probe-runs", status_code=201)
+def save_probe_run(payload: ProbeSubmission, request: Request,
+                   ctx=Depends(require_project_permission("network:write")), db: Session = Depends(get_db)):
+    user, project, _ = ctx
+    endpoint, scope = _probe_target(request)
+    profile = scope if scope != "UNVERIFIED" else payload.profile
+    if scope == "UNVERIFIED" and profile in ("LOOPBACK", "LAN"):
+        raise HTTPException(422, "Profile does not match API target.")
+    run = HttpProbeRun(project_id=project.id, campaign=payload.campaign, endpoint=endpoint,
+                       profile=profile, samples=payload.samples.model_dump())
+    db.add(run)
+    db.flush()
+    record_audit(db, "HTTP_PROBE_RECORDED", "http_probe_run", run.id, user.id,
+                 project.organization_id, project.id, details={"profile": profile, "campaign": run.campaign})
+    db.commit()
+    return probe_result(run)
 
 
 @router.post("/network/probe-record", status_code=201)
-def record_real_probe(payload: RealProbeRecord, request: Request, ctx=Depends(require_project_permission("network:read")), db: Session = Depends(get_db)):
+def record_real_probe(payload: RealProbeRecord, request: Request, ctx=Depends(require_project_permission("network:write")), db: Session = Depends(get_db)):
+    """Compatibility endpoint for client-reported summaries, excluded from field comparisons."""
     user, proj, _r = ctx
-    # Feed REAL measured RTT/uplink/jitter straight into LYAPUNOV_SEMANTIC!
     st = NetworkState(
         bandwidth_mbps=payload.uplink_mbps,
         rtt_ms=payload.rtt_ms,
@@ -716,18 +767,17 @@ def record_real_probe(payload: RealProbeRecord, request: Request, ctx=Depends(re
         mode="MEASURED",
         rtt_ms=round(payload.rtt_ms, 2),
         uplink_mbps=round(payload.uplink_mbps, 2),
-        downlink_mbps=round(payload.downlink_mbps or payload.uplink_mbps, 2),
+        downlink_mbps=round(payload.downlink_mbps, 2),
         packet_loss_pct=round(payload.packet_loss_pct, 2),
         jitter_ms=round(payload.jitter_ms, 2),
-        twin_sync_delay_ms=round(decision["estimated_e2e_latency_ms"], 1),
-        edge_inference_ms=22.0 if decision["inference_location"] == "EDGE" else 48.0,
-        stream_bitrate_kbps=decision["video_bitrate_kbps"],
-        stream_fps=decision["video_fps"],
     )
     db.add(m)
+    db.flush()
     record_audit(db, "REAL_NETWORK_PROBE_RECORDED", "network_measurement", m.id, user.id, proj.organization_id, proj.id, ip_address=request.client.host if request.client else None, details={"rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps})
     db.commit()
-    return {"id": m.id, "mode": "MEASURED", "rtt_ms": m.rtt_ms, "uplink_mbps": m.uplink_mbps, "jitter_ms": m.jitter_ms, "lyapunov_decision": decision}
+    return {"id": m.id, "mode": "MEASURED", "source": "CLIENT_SUMMARY", "rtt_ms": m.rtt_ms,
+            "uplink_mbps": m.uplink_mbps, "jitter_ms": m.jitter_ms,
+            "decision_mode": "SIMULATED_POLICY_DECISION", "lyapunov_decision": decision}
 
 
 # ---------------- Reports ----------------
@@ -877,9 +927,10 @@ def download_report(report_id: str, ctx=Depends(require_project_permission("repo
         headers = ["Work Order", "Priority", "Status", "Anomaly Score", "Created At"]
         rows = [[o.title, o.priority, o.status, o.anomaly_score or "-", o.created_at.isoformat()[:19]] for o in orders]
     elif rep.report_type == "NETWORK":
-        nets = db.execute(select(NetworkMeasurement).where(NetworkMeasurement.project_id == proj.id).order_by(desc(NetworkMeasurement.measured_at)).limit(40)).scalars().all()
-        headers = ["Profile", "Mode", "RTT ms", "UL Mbps", "Loss %", "Bitrate kbps"]
-        rows = [[n.profile, n.mode, n.rtt_ms, n.uplink_mbps, n.packet_loss_pct, n.stream_bitrate_kbps or "-"] for n in nets]
+        nets = network_history(db, proj.id)
+        headers = ["Profile", "Source", "RTT ms", "UL Mbps", "DL Mbps", "Loss %"]
+        rows = [[n["profile"], n["source"], n["rtt_ms"], n["uplink_mbps"], n["downlink_mbps"],
+                 n["packet_loss_pct"] if n["packet_loss_pct"] is not None else "-"] for n in nets]
     elif rep.report_type == "DAILY":
         alerts = db.execute(select(Alert).where(Alert.project_id == proj.id).order_by(desc(Alert.created_at)).limit(30)).scalars().all()
         headers = ["Category", "Severity", "Status", "Title", "Created At"]
