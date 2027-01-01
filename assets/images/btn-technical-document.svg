@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="74" viewBox="0 0 480 74" role="img" aria-labelledby="t d">
+  <title id="t">Tài liệu Kỹ thuật ConstructTwinAI-5G</title>
+  <desc id="d">Mở cổng tài liệu kỹ thuật trực tuyến ConstructTwinAI-5G trên GitHub Pages: Kiến trúc hệ thống, Bản sao số 3D, Trí tuệ nhân tạo, Internet vạn vật, Mạng 5G và Tra cứu API.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071120"/>
+      <stop offset="1" stop-color="#0d2336"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.6" stop-color="#06b6d4"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect x="1.5" y="1.5" width="477" height="71" rx="18" fill="url(#bg)" stroke="url(#edge)" stroke-width="2"/>
+
+  <!-- Biểu tượng tài liệu kỹ thuật -->
+  <rect x="14" y="15" width="44" height="44" rx="12" fill="url(#chip)" filter="url(#glow)"/>
+  <path d="M28 25h10l6 6v16a2 2 0 0 1-2 2H28a2 2 0 0 1-2-2V27a2 2 0 0 1 2-2z" fill="none" stroke="#04131a" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M37 25v7h7M30 38h10M30 43h10" fill="none" stroke="#04131a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <text x="72" y="34" fill="#f8fafc" font-family="'Segoe UI', 'Be Vietnam Pro', Roboto, Helvetica, Arial, sans-serif" font-size="19.5" font-weight="700" letter-spacing="0.2">Cổng Tài liệu Kỹ thuật Trực tuyến</text>
+  <text x="72" y="54" fill="#94a3b8" font-family="'Segoe UI', 'Be Vietnam Pro', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" letter-spacing="0.2">Kiến trúc · Bản sao số 3D · AI &amp; IoT · Mạng 5G · Tra cứu API</text>
+
+  <!-- Mũi tên điều hướng -->
+  <circle cx="444" cy="37" r="16" fill="none" stroke="url(#edge)" stroke-width="2"/>
+  <path d="M437 37h14m-6-6l6 6-6 6" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
